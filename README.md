@@ -8,6 +8,8 @@
 
 <p align="center">
   <a href="https://github.com/Joseluk/deskwing/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Joseluk/deskwing/ci.yml?branch=main&style=flat-square&label=ci"></a>
+  <a href="https://crates.io/crates/deskwing"><img alt="crates.io" src="https://img.shields.io/crates/v/deskwing?style=flat-square&color=f25a1d"></a>
+  <a href="https://docs.rs/deskwing"><img alt="docs.rs" src="https://img.shields.io/docsrs/deskwing?style=flat-square"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-f25a1d?style=flat-square"></a>
 </p>
 
@@ -46,10 +48,10 @@ Each module is a Cargo feature of the same name. All are on by default.
 
 ## Getting started
 
-deskwing is not on crates.io yet. Until it is, add it from this repository:
+You need Rust 1.95 or later.
 
 ```sh
-cargo add deskwing --git https://github.com/Joseluk/deskwing
+cargo add deskwing
 ```
 
 ```rust

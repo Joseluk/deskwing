@@ -15,7 +15,6 @@ include = [
     "/src/**",
     "/examples/**",
     "/tests/**",
-    "/assets/logo.svg",
     "/Cargo.toml",
     "/README.md",
     "/LICENSE",
