@@ -4,3 +4,6 @@ node_modules/
 /node/npm/
 *.log
 .DS_Store
+/node/LICENSE
+/node/THIRD-PARTY-NOTICES.md
+/node/artifacts/
