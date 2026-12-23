@@ -1,0 +1,318 @@
+//! Processes, memory, processor, operating system, disks and the machine itself.
+//!
+//! Everything here is read through operating-system calls. Nothing starts a shell, PowerShell
+//! or `ps`, so a call costs milliseconds and its result does not depend on parsing text.
+//!
+//! ```no_run
+//! # fn main() -> deskwing::Result<()> {
+//! let mut scanner = deskwing::system::ProcessScanner::new()?;
+//! for process in scanner.scan() {
+//!     println!("{} {}", process.pid, process.name);
+//! }
+//! # Ok(())
+//! # }
+//! ```
+
+mod machine;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use sysinfo::{
+    CpuRefreshKind, DiskKind as SysDiskKind, Disks, Pid, ProcessRefreshKind, ProcessesToUpdate,
+    System, UpdateKind,
+};
+
+pub use machine::{Machine, machine};
+
+use crate::{Error, Result};
+
+/// A running process.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Process {
+    /// The process identifier.
+    pub pid: u32,
+    /// The identifier of the process that started this one, if it is known.
+    pub parent_pid: Option<u32>,
+    /// The name of the process, usually the file name of its executable.
+    pub name: String,
+    /// The full path of the executable. `None` when the system does not let this process see it.
+    pub path: Option<PathBuf>,
+    /// Resident memory, in bytes.
+    pub memory: u64,
+    /// When the process started, in seconds since the Unix epoch.
+    pub start_time: u64,
+}
+
+/// Lists processes again and again while keeping what does not change between scans.
+///
+/// The path of an executable is asked for once per process, when the process is first seen.
+/// Later scans only look for new and ended processes, which makes them cheaper than the
+/// first one.
+pub struct ProcessScanner {
+    system: System,
+    /// The start time of each process already asked for its path. A new process that reuses
+    /// an identifier has another start time, and is asked again.
+    seen: HashMap<Pid, u64>,
+}
+
+impl ProcessScanner {
+    /// Creates a scanner. It does not scan until [`ProcessScanner::scan`] is called.
+    pub fn new() -> Result<Self> {
+        Ok(Self {
+            system: System::new().map_err(Error::other)?,
+            seen: HashMap::new(),
+        })
+    }
+
+    /// Returns every process that is running now, ordered by identifier.
+    pub fn scan(&mut self) -> Vec<Process> {
+        // One system call lists every process with its name and memory.
+        let everything = ProcessRefreshKind::nothing().with_memory();
+        self.system
+            .refresh_processes_specifics(ProcessesToUpdate::All, true, everything);
+
+        // The path needs one more call per process, and the system refuses it for protected
+        // processes. It is asked once, so that those refusals are not repeated on every scan.
+        let unseen: Vec<Pid> = self
+            .system
+            .processes()
+            .iter()
+            .filter(|(pid, process)| self.seen.get(pid) != Some(&process.start_time()))
+            .map(|(pid, _)| *pid)
+            .collect();
+        if !unseen.is_empty() {
+            let paths = ProcessRefreshKind::nothing().with_exe(UpdateKind::Always);
+            self.system
+                .refresh_processes_specifics(ProcessesToUpdate::Some(&unseen), false, paths);
+        }
+        self.seen = self
+            .system
+            .processes()
+            .iter()
+            .map(|(pid, process)| (*pid, process.start_time()))
+            .collect();
+
+        let mut processes: Vec<Process> = self
+            .system
+            .processes()
+            .values()
+            // On Linux each thread is listed as a task. Only whole processes are wanted.
+            .filter(|process| process.thread_kind().is_none())
+            .map(|process| Process {
+                pid: process.pid().as_u32(),
+                parent_pid: process.parent().map(|pid| pid.as_u32()),
+                name: process.name().to_string_lossy().into_owned(),
+                path: process
+                    .exe()
+                    .filter(|path| !path.as_os_str().is_empty())
+                    .map(PathBuf::from),
+                memory: process.memory(),
+                start_time: process.start_time(),
+            })
+            .collect();
+        processes.sort_unstable_by_key(|process| process.pid);
+        processes
+    }
+}
+
+/// Returns every process that is running now, ordered by identifier.
+///
+/// To list processes repeatedly, keep a [`ProcessScanner`] instead.
+pub fn processes() -> Result<Vec<Process>> {
+    Ok(ProcessScanner::new()?.scan())
+}
+
+/// Physical memory, in bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Memory {
+    /// Installed memory.
+    pub total: u64,
+    /// Memory that a program could get without swapping.
+    pub available: u64,
+    /// `total - available`.
+    pub used: u64,
+}
+
+/// Reads how much physical memory there is and how much is in use.
+pub fn memory() -> Result<Memory> {
+    let mut system = System::new().map_err(Error::other)?;
+    system.refresh_memory();
+    let total = system.total_memory();
+    let available = system.available_memory().min(total);
+    Ok(Memory {
+        total,
+        available,
+        used: total - available,
+    })
+}
+
+/// The processor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cpu {
+    /// The commercial name, such as `AMD Ryzen 7 5800X 8-Core Processor`.
+    pub brand: String,
+    /// The vendor identifier, such as `GenuineIntel` or `Apple`.
+    pub vendor: String,
+    /// Cores that exist physically.
+    pub physical_cores: Option<usize>,
+    /// Cores that the system schedules on, counting hyper-threads.
+    pub logical_cores: usize,
+    /// Nominal frequency in MHz, or 0 when the system does not report it.
+    pub frequency_mhz: u64,
+    /// The architecture of the processor, such as `x86_64` or `arm64`.
+    pub arch: String,
+}
+
+/// Describes the processor.
+pub fn cpu() -> Result<Cpu> {
+    let mut system = System::new().map_err(Error::other)?;
+    system.refresh_cpu_list(CpuRefreshKind::nothing().with_frequency());
+    let cpus = system.cpus();
+    let first = cpus.first();
+    Ok(Cpu {
+        brand: first
+            .map(|cpu| cpu.brand().trim().to_owned())
+            .unwrap_or_default(),
+        vendor: first
+            .map(|cpu| cpu.vendor_id().to_owned())
+            .unwrap_or_default(),
+        physical_cores: System::physical_core_count().ok(),
+        logical_cores: cpus.len(),
+        frequency_mhz: first.map(|cpu| cpu.frequency()).unwrap_or_default(),
+        arch: System::cpu_arch(),
+    })
+}
+
+/// The operating system.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Os {
+    /// The name, such as `Windows`, `macOS` or `Ubuntu`.
+    pub name: String,
+    /// The version, such as `11 (26100)`, `15.2` or `24.04`.
+    pub version: String,
+    /// Name and version in one line, as the system presents itself.
+    pub long_version: String,
+    /// The version of the kernel.
+    pub kernel_version: String,
+    /// The architecture the system runs on, which can differ from that of the program.
+    pub arch: String,
+}
+
+/// Describes the operating system.
+pub fn os() -> Result<Os> {
+    Ok(Os {
+        name: System::name().unwrap_or_default(),
+        version: System::os_version().unwrap_or_default(),
+        long_version: System::long_os_version().unwrap_or_default(),
+        kernel_version: System::kernel_version().unwrap_or_default(),
+        arch: System::cpu_arch(),
+    })
+}
+
+/// How a disk stores data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiskKind {
+    /// A spinning disk.
+    Hdd,
+    /// A solid-state disk.
+    Ssd,
+    /// The system does not say.
+    Unknown,
+}
+
+/// A mounted volume.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Disk {
+    /// The name the system gives the volume.
+    pub name: String,
+    /// Where it is mounted, such as `C:\` or `/home`.
+    pub mount_point: PathBuf,
+    /// The file system, such as `NTFS`, `apfs` or `ext4`.
+    pub file_system: String,
+    /// How the underlying disk stores data.
+    pub kind: DiskKind,
+    /// Size in bytes.
+    pub total: u64,
+    /// Free bytes available to the current user.
+    pub available: u64,
+    /// Whether it can be unplugged, like a USB drive.
+    pub removable: bool,
+}
+
+/// Lists the mounted volumes.
+pub fn disks() -> Result<Vec<Disk>> {
+    let disks = Disks::new_with_refreshed_list().map_err(Error::other)?;
+    Ok(disks
+        .iter()
+        .map(|disk| Disk {
+            name: disk.name().to_string_lossy().into_owned(),
+            mount_point: disk.mount_point().to_path_buf(),
+            file_system: disk.file_system().to_string_lossy().into_owned(),
+            kind: match disk.kind() {
+                SysDiskKind::HDD => DiskKind::Hdd,
+                SysDiskKind::SSD => DiskKind::Ssd,
+                SysDiskKind::Unknown(_) => DiskKind::Unknown,
+            },
+            total: disk.total_space(),
+            available: disk.available_space(),
+            removable: disk.is_removable(),
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_this_process() {
+        let me = std::process::id();
+        let processes = processes().unwrap();
+        let process = processes
+            .iter()
+            .find(|process| process.pid == me)
+            .expect("own process");
+        assert!(!process.name.is_empty());
+        assert!(process.path.is_some());
+        assert!(processes.windows(2).all(|pair| pair[0].pid < pair[1].pid));
+    }
+
+    #[test]
+    fn a_second_scan_still_knows_the_paths() {
+        let me = std::process::id();
+        let mut scanner = ProcessScanner::new().unwrap();
+        let first = scanner.scan();
+        let second = scanner.scan();
+        let path = |list: &[Process]| {
+            list.iter()
+                .find(|p| p.pid == me)
+                .and_then(|p| p.path.clone())
+        };
+        assert!(path(&first).is_some());
+        assert_eq!(path(&first), path(&second));
+    }
+
+    #[test]
+    fn memory_adds_up() {
+        let memory = memory().unwrap();
+        assert!(memory.total > 0);
+        assert_eq!(memory.used + memory.available, memory.total);
+    }
+
+    #[test]
+    fn describes_the_processor_and_the_system() {
+        let cpu = cpu().unwrap();
+        assert!(cpu.logical_cores >= 1);
+        assert!(!cpu.arch.is_empty());
+        assert!(!os().unwrap().name.is_empty());
+    }
+
+    #[test]
+    fn lists_disks() {
+        // Containers may show no disks at all, so only check that the values make sense.
+        for disk in disks().unwrap() {
+            assert!(disk.available <= disk.total);
+        }
+    }
+}
