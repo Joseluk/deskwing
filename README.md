@@ -27,8 +27,13 @@ screenshot-desktop and jimp. It is a Rust crate, and it comes with a [Node.js ad
 those applications.
 
 > [!WARNING]
-> deskwing is at an early stage. Windows is tested on real machines. macOS and Linux (X11) build
-> and pass their tests in CI, but have had little testing on real desktops.
+> deskwing is at an early stage. Windows and macOS have been tested on real machines.
+> Linux (X11) builds and passes its tests in CI, but has had little testing on real desktops.
+
+On macOS 27.0 (Apple M5), the Rust and Node.js tests ran with one 2940 × 1912 Retina
+display at 2× scale. They checked native and resized captures, window and process queries,
+and starting and stopping listeners. This run did not exercise multiple displays or verify
+delivery of live keyboard and clipboard events.
 
 ## Modules
 

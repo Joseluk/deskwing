@@ -55,7 +55,30 @@ test('capture encodes the desktop', { skip: headless }, async (t) => {
   const monitors = capture.monitors()
   const pngs = await capture.all({ maxWidth: 320, format: 'png' })
   assert.equal(pngs.length, monitors.length)
-  assert.equal(pngs[0].subarray(1, 4).toString('latin1'), 'PNG')
+  assert.ok(monitors.length > 0)
+  for (const [index, monitor] of monitors.entries()) {
+    assert.equal(monitor.id, index)
+    assert.ok(monitor.width > 0 && monitor.height > 0 && monitor.scaleFactor > 0)
+    const width = Math.min(320, monitor.width)
+    const height = Math.ceil(monitor.height * width / monitor.width)
+    assertPngSize(pngs[index], width, height)
+
+    // Native dimensions are pixels even on a Retina display.
+    const native = await capture.monitor(monitor.id, { format: 'png' })
+    assertPngSize(native, monitor.width, monitor.height)
+  }
+})
+
+function assertPngSize(image, width, height) {
+  assert.ok(Buffer.isBuffer(image))
+  assert.deepEqual([...image.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
+  assert.equal(image.toString('ascii', 12, 16), 'IHDR')
+  assert.equal(image.readUInt32BE(16), width)
+  assert.equal(image.readUInt32BE(20), height)
+}
+
+test('capture rejects a missing monitor', { skip: headless }, async () => {
+  await assert.rejects(capture.monitor(0xffffffff), /no monitor 4294967295/)
 })
 
 test('capture refuses a format it does not know', () => {
@@ -66,7 +89,7 @@ test('input refuses what is not a shortcut', () => {
   assert.throws(() => input.onShortcut(['Ctrl+Nope'], () => {}), /not a shortcut/)
 })
 
-test('listeners start and stop', { skip: headless }, (t) => {
+test('shortcut listener starts and stops', { skip: headless }, (t) => {
   let keys
   try {
     keys = input.onShortcut(['CmdOrCtrl+V'], () => {})
@@ -75,7 +98,17 @@ test('listeners start and stop', { skip: headless }, (t) => {
     if (process.env.CI) return t.skip(String(error))
     throw error
   }
-  const desktop = events.listen({ clipboard: true, activeWindow: true }, () => {})
   keys.stop()
-  desktop.stop()
+})
+
+test('desktop listeners can restart independently of keyboard permissions', { skip: headless }, () => {
+  for (const options of [
+    { clipboard: true, activeWindow: false },
+    { clipboard: false, activeWindow: true },
+    { clipboard: true, activeWindow: true },
+  ]) {
+    const desktop = events.listen(options, () => {})
+    desktop.stop()
+    desktop.stop()
+  }
 })

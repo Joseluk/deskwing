@@ -64,10 +64,13 @@ pub fn capture(monitor: &Monitor) -> Result<Frame> {
             "the screen does not use 32 bits per pixel",
         ));
     }
-    let source = image.data();
+    frame_from_bgra(image.data().bytes(), width, height, stride)
+}
+
+fn frame_from_bgra(source: &[u8], width: usize, height: usize, stride: usize) -> Result<Frame> {
     let mut data = Vec::with_capacity(width * height * 4);
     // Rows can end in padding.
-    for row in source.bytes().chunks(stride).take(height) {
+    for row in source.chunks(stride).take(height) {
         let row = row
             .get(..width * 4)
             .ok_or_else(|| Error::Other("the image of the screen is incomplete".into()))?;
@@ -77,4 +80,27 @@ pub fn capture(monitor: &Monitor) -> Result<Frame> {
         }
     }
     Frame::from_rgba(width as u32, height as u32, data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converts_padded_rows_to_opaque_rgba() {
+        let pixels = [
+            1, 2, 3, 0, 4, 5, 6, 42, 99, 99, 99, 99, 7, 8, 9, 0, 10, 11, 12, 0, 99, 99, 99, 99,
+        ];
+        let frame = frame_from_bgra(&pixels, 2, 2, 12).unwrap();
+        assert_eq!(
+            frame.data(),
+            &[3, 2, 1, 255, 6, 5, 4, 255, 9, 8, 7, 255, 12, 11, 10, 255]
+        );
+    }
+
+    #[test]
+    fn rejects_missing_or_partial_rows() {
+        assert!(frame_from_bgra(&[0; 12], 2, 2, 12).is_err());
+        assert!(frame_from_bgra(&[0; 19], 2, 2, 12).is_err());
+    }
 }
