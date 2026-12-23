@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn captures_each_monitor_at_its_size() {
-        if cfg!(target_os = "linux") && std::env::var_os("DISPLAY").is_none() {
+        if crate::tests::expect_no_desktop(monitors()) {
             return;
         }
         let monitors = match monitors() {

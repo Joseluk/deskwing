@@ -11,8 +11,16 @@ cargo test                                               # while you work
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings   # before you commit
 ```
 
-The tests need a desktop session. On Linux without one, run them under a virtual display:
-`xvfb-run -a cargo test`.
+The tests need a desktop session. On Linux without one, or in a Wayland session, run them under
+a virtual X11 display. Without `-noreset` it restarts between clients, and some tests fail:
+
+```sh
+env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test
+```
+
+In a Wayland session, plain `cargo test` checks that deskwing says it is not supported.
+`tests/desktop_linux.rs` starts an Xvfb of its own in any session. It is skipped if Xvfb is not
+installed.
 
 The Node.js addon is in [`node/`](node/). It needs Node.js 18 or later:
 
@@ -45,7 +53,8 @@ about speed, run it before and after, and say in the pull request what machine y
 - Write code, comments, commits and documentation in English.
 - Add a test for each behavior you add or fix. A test must not change the clipboard, press keys
   or move windows on the machine that runs it. `tests/clipboard_windows.rs` shows how to test
-  the clipboard in a window station of its own.
+  the clipboard in a window station of its own, and `tests/desktop_linux.rs` how to test keys,
+  windows and the clipboard on an X server of its own.
 - Every `unsafe` block has a `SAFETY` comment that says why it is sound.
 - A listener only observes. Do not add anything that blocks, changes or injects input.
 - When you port code, say where it comes from, and add its license to

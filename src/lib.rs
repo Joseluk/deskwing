@@ -71,3 +71,21 @@ pub mod windows;
 pub use error::{Error, Result};
 #[cfg(any(feature = "events", feature = "input"))]
 pub use listener::Listener;
+
+#[cfg(all(test, any(feature = "capture", feature = "windows")))]
+mod tests {
+    use super::{Error, Result};
+
+    /// Whether this is Linux without an X11 session, as in a Wayland one. If so, checks that
+    /// `answer` says that it is not supported.
+    pub fn expect_no_desktop<T: std::fmt::Debug>(answer: Result<T>) -> bool {
+        let set = |name| std::env::var_os(name).is_some();
+        let wayland = set("WAYLAND_DISPLAY")
+            || std::env::var("XDG_SESSION_TYPE").is_ok_and(|s| s == "wayland");
+        if !cfg!(target_os = "linux") || (set("DISPLAY") && !wayland) {
+            return false;
+        }
+        assert!(matches!(answer, Err(Error::Unsupported(_))), "{answer:?}");
+        true
+    }
+}

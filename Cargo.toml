@@ -72,6 +72,9 @@ objc2 = "0.6.5"
 libc = "0.2.192"
 x11rb = { version = "0.14.0", features = ["xinput", "xfixes", "randr"] }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+x11rb = { version = "0.14.0", features = ["randr", "xtest"] }
+
 [package.metadata.docs.rs]
 all-features = true
 targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]

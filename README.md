@@ -28,13 +28,19 @@ those applications.
 
 > [!WARNING]
 > deskwing is at an early stage. Windows and macOS have been tested on real machines.
-> Linux (X11) builds and passes its tests in CI, but has had little testing on real desktops.
+> Linux (X11) has been tested with GNOME Shell on a virtual display, but little on physical ones.
 
 On macOS 27.0 (Apple M5), the Rust and Node.js tests ran with one 2940 × 1912 Retina
 display at 2× scale. They checked native and resized captures, window and process queries,
 and starting and stopping listeners. The [live copy test](node/README.md#test-live-copy-events-on-macos)
 also matched two Command+C presses with two text clipboard changes. Multiple displays
 were not tested on this Mac.
+
+On Ubuntu 24.04, the Rust and Node.js tests ran on virtual X11 displays (Xvfb), with keys,
+clipboard changes, window changes and two monitors [made by the tests](tests/desktop_linux.rs).
+The addon also followed windows, copies and Ctrl+C in a GNOME Shell 46 X11 session on such a
+display. In the machine's own Wayland session, every call that needs X11 returned
+`Error::Unsupported`. A physical X11 screen and keyboard were not tested.
 
 ## Modules
 

@@ -5,8 +5,10 @@ const { test } = require('node:test')
 
 const { capture, events, input, system, windows } = require('..')
 
-// A build machine may have no desktop session to ask.
-const headless = process.platform === 'linux' && !process.env.DISPLAY
+// A build machine may have no desktop session to ask, and Wayland does not answer.
+const wayland = process.platform === 'linux' &&
+  (process.env.XDG_SESSION_TYPE === 'wayland' || process.env.WAYLAND_DISPLAY !== undefined)
+const headless = wayland || (process.platform === 'linux' && !process.env.DISPLAY)
 
 test('system lists this process', () => {
   const me = system.processes().find((entry) => entry.pid === process.pid)
@@ -38,6 +40,16 @@ test('windows answers', { skip: headless }, () => {
   const active = windows.active()
   assert.ok(active === null || typeof active.title === 'string')
   assert.ok(Array.isArray(windows.open()))
+})
+
+test('a Wayland session is refused, not half answered', { skip: !wayland }, async () => {
+  const refused = /not supported here: a Wayland session/
+  assert.throws(() => windows.active(), refused)
+  assert.throws(() => windows.open(), refused)
+  assert.throws(() => capture.monitors(), refused)
+  await assert.rejects(capture.desktop(), refused)
+  assert.throws(() => input.onShortcut(['CmdOrCtrl+V'], () => {}), refused)
+  assert.throws(() => events.listen({}, () => {}), refused)
 })
 
 test('capture encodes the desktop', { skip: headless }, async (t) => {

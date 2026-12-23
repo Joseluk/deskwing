@@ -96,14 +96,9 @@ pub fn open() -> Result<Vec<Window>> {
 mod tests {
     use super::*;
 
-    /// Whether the test runs where there is a desktop to ask.
-    fn has_desktop() -> bool {
-        !cfg!(target_os = "linux") || std::env::var_os("DISPLAY").is_some()
-    }
-
     #[test]
     fn lists_windows_that_belong_to_processes() {
-        if !has_desktop() {
+        if crate::tests::expect_no_desktop(open()) {
             return;
         }
         for window in open().unwrap() {
@@ -113,7 +108,7 @@ mod tests {
 
     #[test]
     fn the_active_window_can_be_asked_for() {
-        if !has_desktop() {
+        if crate::tests::expect_no_desktop(active()) {
             return;
         }
         if let Some(window) = active().unwrap() {
