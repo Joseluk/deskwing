@@ -1,0 +1,17 @@
+{
+  "name": "deskwing-bench",
+  "private": true,
+  "description": "Times deskwing against the JavaScript packages it replaces.",
+  "license": "MIT",
+  "scripts": {
+    "bench": "node run.mjs",
+    "bench:clipboard": "electron clipboard-poll.cjs"
+  },
+  "devDependencies": {
+    "electron": "37.10.3",
+    "get-windows": "9.3.0",
+    "jimp": "1.6.1",
+    "screenshot-desktop": "1.15.4",
+    "systeminformation": "5.33.0"
+  }
+}
