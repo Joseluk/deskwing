@@ -53,10 +53,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Anton
+## Outfit
 
-The wordmark in the logo is set in [Anton](https://github.com/googlefonts/AntonFont),
-Copyright 2020 The Anton Project Authors, available under the SIL Open Font License 1.1.
+The wordmark in the logo is set in [Outfit](https://github.com/Outfitio/Outfit-Fonts),
+Copyright 2021 The Outfit Project Authors, available under the SIL Open Font License 1.1.
 
 ## Dependencies
 

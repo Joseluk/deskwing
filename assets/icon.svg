@@ -1,17 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
 <title>deskwing</title>
 <defs>
-<linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="30" y1="159" x2="99" y2="240"><stop stop-color="#821534"/><stop offset="1" stop-color="#c82c37"/></linearGradient>
-<linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="47" y1="91" x2="74" y2="176"><stop stop-color="#ff6726"/><stop offset="1" stop-color="#c52733"/></linearGradient>
-<linearGradient id="fire" gradientUnits="userSpaceOnUse" x1="76" y1="150" x2="225" y2="32"><stop stop-color="#c53012"/><stop offset="1" stop-color="#ff710c"/></linearGradient>
-<linearGradient id="light" gradientUnits="userSpaceOnUse" x1="47" y1="126" x2="230" y2="18"><stop stop-color="#ff7022"/><stop offset="1" stop-color="#ffbd73"/></linearGradient>
-<linearGradient id="sun" gradientUnits="userSpaceOnUse" x1="79" y1="173" x2="212" y2="101"><stop stop-color="#f74c00"/><stop offset="1" stop-color="#ffac59"/></linearGradient>
-<linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="100" y1="228" x2="175" y2="177"><stop stop-color="#ce3027"/><stop offset="1" stop-color="#ff741d"/></linearGradient>
+<linearGradient id="rust" gradientUnits="userSpaceOnUse" x1="116" y1="40" x2="130" y2="236"><stop stop-color="#ff691b"/><stop offset="1" stop-color="#ce412b"/></linearGradient>
 </defs>
-<path fill="url(#fold)" d="M9 153 42 85 125 68 248 12 190 81 76 150 222 97 169 154 87 195 182 172 141 222 98 240 37 206Z"/>
-<path fill="url(#tail)" d="M87 195 182 172 141 222 98 240Z"/>
-<path fill="url(#sun)" d="M76 150 222 97 169 154 87 195Z"/>
-<path fill="url(#fire)" d="M42 85 125 68 248 12 190 81 76 150Z"/>
-<path fill="url(#light)" d="M42 85 125 68 248 12 76 150Z"/>
-<path fill="url(#edge)" d="M9 153 42 85 76 150 37 206Z"/>
+<path fill="url(#rust)" d="M18 182C-1 116 34 85 92 70C145 56 193 49 231 17C237 12 246 16 243 26C230 81 173 101 107 117C63 128 42 145 33 182C31 190 21 191 18 182Z"/>
+<path fill="url(#rust)" d="M51 201C52 161 73 143 116 133C152 124 185 115 209 101C217 96 223 104 219 112C201 152 165 166 124 175C90 183 76 190 64 207C59 214 51 210 51 201Z"/>
+<path fill="url(#rust)" d="M83 223C96 192 137 198 174 172C181 167 189 173 185 182C166 225 122 236 91 235C84 235 80 230 83 223Z"/>
 </svg>
