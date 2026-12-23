@@ -61,7 +61,6 @@ Copyright 2021 The Outfit Project Authors, available under the SIL Open Font Lic
 ## Dependencies
 
 deskwing links the crates listed in [`Cargo.toml`](Cargo.toml), each under its own license. Most
-are available under the MIT License or the Apache License 2.0. Two are not dual-licensed:
-[xcap](https://github.com/nashaofu/xcap), used on macOS, is under the Apache License 2.0, and
+are available under the MIT License or the Apache License 2.0.
 [jpeg-encoder](https://github.com/vstroebel/jpeg-encoder) also carries the license of the
 Independent JPEG Group. `cargo tree` lists them all.

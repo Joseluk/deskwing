@@ -1,46 +1,80 @@
-//! Screen capture through xcap, which uses the capture frameworks of macOS.
+//! Screen capture through Core Graphics.
+//!
+//! ScreenCaptureKit is the newer way, but linking it keeps a program from starting on
+//! macOS 11. These calls are deprecated and still work on current versions.
+
+use core_graphics::display::CGDisplay;
+use core_graphics::window::{
+    create_image, kCGNullWindowID, kCGWindowImageDefault, kCGWindowListOptionAll,
+};
 
 use super::{Frame, Monitor};
 use crate::{Error, Result};
 
 pub fn monitors() -> Result<Vec<Monitor>> {
-    xcap::Monitor::all()
-        .map_err(Error::other)?
-        .iter()
-        .map(describe)
-        .collect()
+    let displays = CGDisplay::active_displays()
+        .map_err(|code| Error::Other(format!("list the monitors: Core Graphics error {code}")))?;
+    Ok(displays.into_iter().map(describe).collect())
 }
 
-fn describe(monitor: &xcap::Monitor) -> Result<Monitor> {
-    let read = || -> xcap::XCapResult<Monitor> {
-        let scale_factor = monitor.scale_factor()?;
-        // The system gives sizes in points. A capture has one pixel per point times the scale.
-        let pixels = |points: u32| (points as f32 * scale_factor).round() as u32;
-        Ok(Monitor {
-            id: 0,
-            name: monitor.name()?,
-            x: monitor.x()?,
-            y: monitor.y()?,
-            width: pixels(monitor.width()?),
-            height: pixels(monitor.height()?),
-            scale_factor,
-            is_primary: monitor.is_primary()?,
-        })
-    };
-    read().map_err(Error::other)
+fn name_of(id: u32) -> String {
+    format!("Display {id}")
+}
+
+fn describe(id: u32) -> Monitor {
+    let display = CGDisplay::new(id);
+    let bounds = display.bounds();
+    // The system gives sizes in points. A capture has one pixel per point times the scale.
+    let scale_factor = display
+        .display_mode()
+        .filter(|mode| mode.width() > 0)
+        .map_or(1.0, |mode| mode.pixel_width() as f64 / mode.width() as f64);
+    Monitor {
+        id: 0,
+        name: name_of(id),
+        x: bounds.origin.x.round() as i32,
+        y: bounds.origin.y.round() as i32,
+        width: (bounds.size.width * scale_factor).round() as u32,
+        height: (bounds.size.height * scale_factor).round() as u32,
+        scale_factor: scale_factor as f32,
+        is_primary: display.is_main(),
+    }
 }
 
 pub fn capture(monitor: &Monitor) -> Result<Frame> {
-    let all = xcap::Monitor::all().map_err(Error::other)?;
-    let found = all
-        .iter()
-        .find(|candidate| {
-            candidate.name().is_ok_and(|name| name == monitor.name)
-                && candidate.x().is_ok_and(|x| x == monitor.x)
-                && candidate.y().is_ok_and(|y| y == monitor.y)
-        })
+    let id = CGDisplay::active_displays()
+        .unwrap_or_default()
+        .into_iter()
+        .find(|&id| name_of(id) == monitor.name)
         .ok_or_else(|| Error::Other("the monitor is no longer connected".into()))?;
 
-    let image = found.capture_image().map_err(Error::other)?;
-    Frame::from_rgba(image.width(), image.height(), image.into_raw())
+    let image = create_image(
+        CGDisplay::new(id).bounds(),
+        kCGWindowListOptionAll,
+        kCGNullWindowID,
+        kCGWindowImageDefault,
+    )
+    .ok_or(Error::PermissionDenied(
+        "macOS gave no image of the screen; grant Screen Recording",
+    ))?;
+
+    let (width, height, stride) = (image.width(), image.height(), image.bytes_per_row());
+    if width == 0 || height == 0 || image.bits_per_pixel() != 32 || stride < width * 4 {
+        return Err(Error::Unsupported(
+            "the screen does not use 32 bits per pixel",
+        ));
+    }
+    let source = image.data();
+    let mut data = Vec::with_capacity(width * height * 4);
+    // Rows can end in padding.
+    for row in source.bytes().chunks(stride).take(height) {
+        let row = row
+            .get(..width * 4)
+            .ok_or_else(|| Error::Other("the image of the screen is incomplete".into()))?;
+        // Blue, green, red and an unused byte.
+        for &[blue, green, red, _] in row.as_chunks::<4>().0 {
+            data.extend_from_slice(&[red, green, blue, 255]);
+        }
+    }
+    Frame::from_rgba(width as u32, height as u32, data)
 }
