@@ -29,6 +29,14 @@ fn main() -> deskwing::Result<()> {
         machine.model.as_deref().unwrap_or(""),
         if machine.is_virtual { " (virtual)" } else { "" }
     );
+    for disk in system::physical_disks()? {
+        println!(
+            "disk      {} ({:?}, {:.0} GiB)",
+            disk.model.as_deref().unwrap_or("unknown"),
+            disk.kind,
+            disk.size as f64 / GIB
+        );
+    }
     println!("processes {}", system::processes()?.len());
 
     for monitor in capture::monitors()? {

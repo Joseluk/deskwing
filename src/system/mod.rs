@@ -13,6 +13,7 @@
 //! # }
 //! ```
 
+mod disks;
 mod machine;
 
 use std::collections::HashMap;
@@ -23,12 +24,14 @@ use sysinfo::{
     System, UpdateKind,
 };
 
+pub use disks::{PhysicalDisk, physical_disks};
 pub use machine::{Machine, machine};
 
 use crate::{Error, Result};
 
 /// A running process.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Process {
     /// The process identifier.
     pub pid: u32,
@@ -42,6 +45,9 @@ pub struct Process {
     pub memory: u64,
     /// When the process started, in seconds since the Unix epoch.
     pub start_time: u64,
+    /// Whether it runs as the same user as this program. `false` also when the system does not
+    /// let this program ask.
+    pub same_user: bool,
 }
 
 /// Lists processes again and again while keeping what does not change between scans.
@@ -82,7 +88,9 @@ impl ProcessScanner {
             .map(|(pid, _)| *pid)
             .collect();
         if !unseen.is_empty() {
-            let paths = ProcessRefreshKind::nothing().with_exe(UpdateKind::Always);
+            let paths = ProcessRefreshKind::nothing()
+                .with_exe(UpdateKind::Always)
+                .with_user(UpdateKind::Always);
             self.system
                 .refresh_processes_specifics(ProcessesToUpdate::Some(&unseen), false, paths);
         }
@@ -93,6 +101,10 @@ impl ProcessScanner {
             .map(|(pid, process)| (*pid, process.start_time()))
             .collect();
 
+        let me = self
+            .system
+            .process(Pid::from_u32(std::process::id()))
+            .and_then(|process| process.user_id());
         let mut processes: Vec<Process> = self
             .system
             .processes()
@@ -109,6 +121,7 @@ impl ProcessScanner {
                     .map(PathBuf::from),
                 memory: process.memory(),
                 start_time: process.start_time(),
+                same_user: me.is_some() && process.user_id() == me,
             })
             .collect();
         processes.sort_unstable_by_key(|process| process.pid);
@@ -186,6 +199,7 @@ pub fn cpu() -> Result<Cpu> {
 
 /// The operating system.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Os {
     /// The name, such as `Windows`, `macOS` or `Ubuntu`.
     pub name: String,
@@ -193,6 +207,8 @@ pub struct Os {
     pub version: String,
     /// Name and version in one line, as the system presents itself.
     pub long_version: String,
+    /// The name of the release, such as `25H2`, `Sequoia` or `noble`, if it has one.
+    pub codename: Option<String>,
     /// The version of the kernel.
     pub kernel_version: String,
     /// The architecture the system runs on, which can differ from that of the program.
@@ -205,9 +221,42 @@ pub fn os() -> Result<Os> {
         name: System::name().unwrap_or_default(),
         version: System::os_version().unwrap_or_default(),
         long_version: System::long_os_version().unwrap_or_default(),
+        codename: codename(),
         kernel_version: System::kernel_version().unwrap_or_default(),
         arch: System::cpu_arch(),
     })
+}
+
+#[cfg(windows)]
+fn codename() -> Option<String> {
+    machine::registry_text(
+        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+        "DisplayVersion",
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn codename() -> Option<String> {
+    // The long version is like `macOS 15.2 Sequoia`.
+    let long = System::long_os_version().ok()?;
+    let name = long.trim_start_matches(|c: char| !c.is_ascii_digit());
+    let name = name.split_once(' ')?.1.trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+#[cfg(target_os = "linux")]
+fn codename() -> Option<String> {
+    let release = std::fs::read_to_string("/etc/os-release").ok()?;
+    let name = release
+        .lines()
+        .find_map(|line| line.strip_prefix("VERSION_CODENAME="))?;
+    let name = name.trim_matches('"').trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+fn codename() -> Option<String> {
+    None
 }
 
 /// How a disk stores data.
@@ -275,6 +324,9 @@ mod tests {
             .expect("own process");
         assert!(!process.name.is_empty());
         assert!(process.path.is_some());
+        assert!(process.same_user);
+        // The first process of the system is never one of a normal user.
+        assert!(processes.iter().any(|process| !process.same_user) || cfg!(target_os = "linux"));
         assert!(processes.windows(2).all(|pair| pair[0].pid < pair[1].pid));
     }
 

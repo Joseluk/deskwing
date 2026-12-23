@@ -44,6 +44,14 @@ jobs:
           else
             cargo test --workspace
           fi
+      - name: Show what deskwing sees on this machine
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "$XVFB_SCREEN" cargo run --example overview
+          else
+            cargo run --example overview
+          fi
       - name: Build and test the Node.js addon
         shell: bash
         working-directory: node

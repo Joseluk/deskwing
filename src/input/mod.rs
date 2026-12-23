@@ -299,6 +299,27 @@ impl fmt::Display for Shortcut {
     }
 }
 
+/// Whether the system lets this program listen to the keyboard. Only macOS asks the user for
+/// it; elsewhere the answer is always `true`.
+pub fn has_permission() -> bool {
+    #[cfg(target_os = "macos")]
+    return platform::has_permission();
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+
+/// Asks the user for the permission to listen to the keyboard, and returns whether it is
+/// granted.
+///
+/// macOS shows its question once. After that, only the user can change the answer, in the
+/// system settings.
+pub fn request_permission() -> bool {
+    #[cfg(target_os = "macos")]
+    return platform::request_permission();
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+
 /// Calls `callback` for every key that goes down or up, anywhere on the desktop.
 ///
 /// The callback runs on the listener thread and should return quickly. Listening ends when
@@ -533,6 +554,11 @@ mod tests {
         assert_eq!(modifiers.ctrl, !cfg!(windows));
         assert_eq!(modifiers.alt, !cfg!(windows));
         assert!(modifiers_of(side::CTRL_R | side::ALT_R).ctrl);
+    }
+
+    #[test]
+    fn asking_about_the_permission_does_not_ask_the_user() {
+        assert!(has_permission() || cfg!(target_os = "macos"));
     }
 
     #[test]

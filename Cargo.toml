@@ -1,6 +1,6 @@
 [package]
 name = "deskwing"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 description = "A cross-platform Rust toolkit for native desktop events, screen capture, and system information."
@@ -41,10 +41,15 @@ thiserror = "2.0.21"
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.101.0", features = [
+    "Win32_Devices_Display",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
     "Win32_System_DataExchange",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
     "Win32_System_LibraryLoader",
     "Win32_System_Ole",
     "Win32_System_Registry",

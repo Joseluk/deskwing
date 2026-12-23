@@ -3,7 +3,8 @@
 //! ScreenCaptureKit is the newer way, but linking it keeps a program from starting on
 //! macOS 11. These calls are deprecated and still work on current versions.
 
-use core_graphics::display::CGDisplay;
+use core_graphics::access::ScreenCaptureAccess;
+use core_graphics::display::{CGDisplay, CGDisplayMirrorsDisplay};
 use core_graphics::window::{
     create_image, kCGNullWindowID, kCGWindowImageDefault, kCGWindowListOptionAll,
 };
@@ -11,10 +12,50 @@ use core_graphics::window::{
 use super::{Frame, Monitor};
 use crate::{Error, Result};
 
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGGetOnlineDisplayList(max: u32, displays: *mut u32, count: *mut u32) -> i32;
+}
+
+pub fn has_permission() -> bool {
+    ScreenCaptureAccess.preflight()
+}
+
+pub fn request_permission() -> bool {
+    ScreenCaptureAccess.request()
+}
+
+/// The display that `id` mirrors, if it does.
+fn mirrored_by(id: u32) -> Option<u32> {
+    // SAFETY: the call accepts any identifier, and answers 0 for a display that mirrors none.
+    Some(unsafe { CGDisplayMirrorsDisplay(id) }).filter(|&source| source != 0)
+}
+
+/// How many screens show what `id` shows, itself included. Unlike the active displays, the
+/// connected ones include those that only mirror another.
+fn screens_of(id: u32) -> u32 {
+    let mut connected = [0u32; 32];
+    let mut count = 0;
+    // SAFETY: the system writes at most as many displays as the array holds.
+    let status = unsafe { CGGetOnlineDisplayList(32, connected.as_mut_ptr(), &mut count) };
+    if status != 0 {
+        return 1;
+    }
+    let mirrors = connected
+        .iter()
+        .take(count as usize)
+        .filter(|&&other| other != id && mirrored_by(other) == Some(id));
+    1 + mirrors.count() as u32
+}
+
 pub fn monitors() -> Result<Vec<Monitor>> {
     let displays = CGDisplay::active_displays()
         .map_err(|code| Error::Other(format!("list the monitors: Core Graphics error {code}")))?;
-    Ok(displays.into_iter().map(describe).collect())
+    Ok(displays
+        .into_iter()
+        .filter(|&id| mirrored_by(id).is_none())
+        .map(describe)
+        .collect())
 }
 
 fn name_of(id: u32) -> String {
@@ -38,6 +79,7 @@ fn describe(id: u32) -> Monitor {
         height: (bounds.size.height * scale_factor).round() as u32,
         scale_factor: scale_factor as f32,
         is_primary: display.is_main(),
+        screens: screens_of(id),
     }
 }
 

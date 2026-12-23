@@ -55,8 +55,12 @@ mod platform {
     }
 }
 
-/// A monitor that shows part of the desktop.
+/// A part of the desktop, and the screens that show it.
+///
+/// Screens that mirror each other show the same part, so they are one monitor with more than one
+/// in [`Monitor::screens`].
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Monitor {
     /// The position of the monitor in [`monitors`], left to right. It is not stable when
     /// monitors are plugged in or out.
@@ -75,9 +79,17 @@ pub struct Monitor {
     pub scale_factor: f32,
     /// Whether this is the main monitor.
     pub is_primary: bool,
+    /// How many physical screens show it: 1, or more when they are duplicated.
+    pub screens: u32,
 }
 
 impl Monitor {
+    /// Whether more than one screen shows the same, as in the "duplicate" mode of Windows or
+    /// when a Mac mirrors its display.
+    pub fn is_mirrored(&self) -> bool {
+        self.screens > 1
+    }
+
     /// Takes a screenshot of this monitor.
     pub fn capture(&self) -> Result<Frame> {
         platform::capture(self)
@@ -86,12 +98,55 @@ impl Monitor {
 
 /// Lists the monitors, left to right and then top to bottom.
 pub fn monitors() -> Result<Vec<Monitor>> {
-    let mut monitors = platform::monitors()?;
+    let mut monitors = join_mirrors(platform::monitors()?);
     monitors.sort_by_key(|monitor| (monitor.x, monitor.y));
     for (index, monitor) in monitors.iter_mut().enumerate() {
         monitor.id = index as u32;
     }
     Ok(monitors)
+}
+
+/// Joins the monitors that show exactly the same part of the desktop. Some systems list each
+/// screen of a mirrored desktop on its own.
+fn join_mirrors(listed: Vec<Monitor>) -> Vec<Monitor> {
+    let mut joined: Vec<Monitor> = Vec::with_capacity(listed.len());
+    for monitor in listed {
+        let area = |m: &Monitor| (m.x, m.y, m.width, m.height);
+        match joined
+            .iter_mut()
+            .find(|other| area(other) == area(&monitor))
+        {
+            Some(other) => {
+                other.screens += monitor.screens;
+                other.is_primary |= monitor.is_primary;
+            }
+            None => joined.push(monitor),
+        }
+    }
+    joined
+}
+
+/// Whether the system lets this program see the screen. Only macOS asks the user for it;
+/// elsewhere the answer is always `true`.
+///
+/// Without the permission, macOS does not fail: it gives screenshots with only the wallpaper and
+/// this program's own windows, and leaves out the titles of other applications' windows.
+pub fn has_permission() -> bool {
+    #[cfg(target_os = "macos")]
+    return platform::has_permission();
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+
+/// Asks the user for the permission to see the screen, and returns whether it is granted.
+///
+/// macOS shows its question once. After that, only the user can change the answer, in the
+/// system settings, and the program has to start again to notice.
+pub fn request_permission() -> bool {
+    #[cfg(target_os = "macos")]
+    return platform::request_permission();
+    #[cfg(not(target_os = "macos"))]
+    true
 }
 
 /// Takes a screenshot of every monitor, in the order of [`monitors`].
@@ -270,6 +325,35 @@ mod tests {
     }
 
     #[test]
+    fn joins_screens_that_show_the_same() {
+        let screen = |x: i32, width: u32, is_primary: bool| Monitor {
+            id: 0,
+            name: format!("{x}-{is_primary}"),
+            x,
+            y: 0,
+            width,
+            height: 1080,
+            scale_factor: 1.0,
+            is_primary,
+            screens: 1,
+        };
+        let joined = join_mirrors(vec![
+            screen(0, 1920, false),
+            screen(1920, 1280, false),
+            screen(0, 1920, true),
+        ]);
+        assert_eq!(joined.len(), 2);
+        assert_eq!((joined[0].screens, joined[1].screens), (2, 1));
+        assert!(joined[0].is_mirrored() && joined[0].is_primary);
+        assert!(!joined[1].is_mirrored());
+    }
+
+    #[test]
+    fn asking_about_the_permission_does_not_ask_the_user() {
+        assert!(has_permission() || cfg!(target_os = "macos"));
+    }
+
+    #[test]
     fn refuses_pixels_of_the_wrong_size() {
         assert!(Frame::from_rgba(2, 2, vec![0; 15]).is_err());
         assert!(Frame::from_rgba(0, 2, vec![]).is_err());
@@ -327,6 +411,7 @@ mod tests {
             Err(error) => panic!("{error}"),
         };
         for monitor in monitors {
+            assert!(monitor.screens >= 1);
             match monitor.capture() {
                 Ok(frame) => {
                     assert_eq!(

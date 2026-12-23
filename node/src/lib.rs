@@ -44,6 +44,8 @@ pub struct ProcessInfo {
     pub memory: f64,
     /// When the process started, in seconds since the Unix epoch.
     pub start_time: f64,
+    /// Whether it runs as the same user as this program.
+    pub same_user: bool,
 }
 
 impl From<deskwing::system::Process> for ProcessInfo {
@@ -55,6 +57,7 @@ impl From<deskwing::system::Process> for ProcessInfo {
             path: path_text(process.path),
             memory: process.memory as f64,
             start_time: process.start_time as f64,
+            same_user: process.same_user,
         }
     }
 }
@@ -139,6 +142,8 @@ pub struct Os {
     pub name: String,
     pub version: String,
     pub long_version: String,
+    /// The name of the release, such as `25H2`, `Sequoia` or `noble`, if it has one.
+    pub codename: Option<String>,
     pub kernel_version: String,
     /// The architecture the system runs on, which can differ from that of the program.
     pub arch: String,
@@ -152,6 +157,7 @@ pub fn os() -> Result<Os> {
         name: os.name,
         version: os.version,
         long_version: os.long_version,
+        codename: os.codename,
         kernel_version: os.kernel_version,
         arch: os.arch,
     })
@@ -172,11 +178,50 @@ pub struct Disk {
     pub removable: bool,
 }
 
+fn disk_kind(kind: deskwing::system::DiskKind) -> String {
+    use deskwing::system::DiskKind;
+
+    match kind {
+        DiskKind::Hdd => "hdd",
+        DiskKind::Ssd => "ssd",
+        DiskKind::Unknown => "unknown",
+    }
+    .to_owned()
+}
+
+/// A disk of the machine, whatever volumes it holds.
+#[napi(object, namespace = "system")]
+pub struct PhysicalDisk {
+    /// Such as `Samsung SSD 990 PRO 2TB`. Missing when the disk does not say.
+    pub model: Option<String>,
+    /// Many disks only say it as part of the model.
+    pub vendor: Option<String>,
+    #[napi(ts_type = "'hdd' | 'ssd' | 'unknown'")]
+    pub kind: String,
+    /// Size in bytes, or 0 when it is not known.
+    pub size: f64,
+    pub removable: bool,
+}
+
+/// Lists the physical disks. Optical drives and disk images are left out.
+#[napi(namespace = "system")]
+pub fn physical_disks() -> Result<Vec<PhysicalDisk>> {
+    let disks = deskwing::system::physical_disks().map_err(to_js_error)?;
+    Ok(disks
+        .into_iter()
+        .map(|disk| PhysicalDisk {
+            model: disk.model,
+            vendor: disk.vendor,
+            kind: disk_kind(disk.kind),
+            size: disk.size as f64,
+            removable: disk.removable,
+        })
+        .collect())
+}
+
 /// Lists the mounted volumes.
 #[napi(namespace = "system")]
 pub fn disks() -> Result<Vec<Disk>> {
-    use deskwing::system::DiskKind;
-
     let disks = deskwing::system::disks().map_err(to_js_error)?;
     Ok(disks
         .into_iter()
@@ -184,12 +229,7 @@ pub fn disks() -> Result<Vec<Disk>> {
             name: disk.name,
             mount_point: disk.mount_point.to_string_lossy().into_owned(),
             file_system: disk.file_system,
-            kind: match disk.kind {
-                DiskKind::Hdd => "hdd",
-                DiskKind::Ssd => "ssd",
-                DiskKind::Unknown => "unknown",
-            }
-            .to_owned(),
+            kind: disk_kind(disk.kind),
             total: disk.total as f64,
             available: disk.available as f64,
             removable: disk.removable,
@@ -242,6 +282,9 @@ pub struct WindowInfo {
     /// The file name of the executable on Windows and Linux, the name of the application
     /// on macOS.
     pub process_name: String,
+    /// The name of the application as the user knows it, such as `Google Chrome`. The program
+    /// chooses it, so do not use it to tell programs apart.
+    pub app_name: Option<String>,
     /// The full path of the executable, or of the application bundle on macOS.
     pub path: Option<String>,
     pub bounds: Bounds,
@@ -254,6 +297,7 @@ impl From<deskwing::windows::Window> for WindowInfo {
             title: window.title,
             pid: window.pid,
             process_name: window.process_name,
+            app_name: window.app_name,
             path: path_text(window.path),
             bounds: Bounds {
                 x: window.bounds.x,
@@ -312,6 +356,19 @@ fn key_name(key: deskwing::input::Key) -> String {
         Key::Other(_) => "Unknown".to_owned(),
         named => format!("{named:?}"),
     }
+}
+
+/// Whether the system lets this program listen to the keyboard. Only macOS asks the user for it.
+#[napi(namespace = "input", js_name = "hasPermission")]
+pub fn input_has_permission() -> bool {
+    deskwing::input::has_permission()
+}
+
+/// Asks the user for the permission to listen to the keyboard, and returns whether it is
+/// granted. macOS shows its question once.
+#[napi(namespace = "input", js_name = "requestPermission")]
+pub fn input_request_permission() -> bool {
+    deskwing::input::request_permission()
 }
 
 /// Calls `callback` for every key that goes down or up, anywhere on the desktop.
@@ -439,7 +496,7 @@ pub fn events_listen(
 // capture
 // ---------------------------------------------------------------------------------------
 
-/// A monitor that shows part of the desktop.
+/// A part of the desktop. Screens that mirror each other are one monitor.
 #[napi(object, namespace = "capture")]
 pub struct MonitorInfo {
     /// The position of the monitor in `monitors()`, left to right.
@@ -451,6 +508,24 @@ pub struct MonitorInfo {
     pub height: u32,
     pub scale_factor: f64,
     pub is_primary: bool,
+    /// How many physical screens show it: more than 1 when they are duplicated.
+    pub screens: u32,
+}
+
+/// Whether the system lets this program see the screen. Only macOS asks the user for it.
+///
+/// Without the permission, macOS gives screenshots with only the wallpaper and this program's
+/// own windows, and leaves out the titles of other applications' windows.
+#[napi(namespace = "capture", js_name = "hasPermission")]
+pub fn capture_has_permission() -> bool {
+    deskwing::capture::has_permission()
+}
+
+/// Asks the user for the permission to see the screen, and returns whether it is granted.
+/// macOS shows its question once.
+#[napi(namespace = "capture", js_name = "requestPermission")]
+pub fn capture_request_permission() -> bool {
+    deskwing::capture::request_permission()
 }
 
 /// Lists the monitors, left to right and then top to bottom.
@@ -468,6 +543,7 @@ pub fn monitors() -> Result<Vec<MonitorInfo>> {
             height: monitor.height,
             scale_factor: monitor.scale_factor.into(),
             is_primary: monitor.is_primary,
+            screens: monitor.screens,
         })
         .collect())
 }

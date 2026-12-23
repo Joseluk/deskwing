@@ -131,10 +131,16 @@ fn firmware_identity() -> (Option<String>, Option<String>) {
 /// Reads a string that Windows copies from the firmware into the registry at boot.
 #[cfg(windows)]
 fn bios_value(name: &str) -> Option<String> {
+    registry_text(r"HARDWARE\DESCRIPTION\System\BIOS", name)
+}
+
+/// Reads a text of the registry of the machine.
+#[cfg(windows)]
+pub(super) fn registry_text(key: &str, name: &str) -> Option<String> {
     use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
 
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let key = wide(r"HARDWARE\DESCRIPTION\System\BIOS");
+    let key = wide(key);
     let name = wide(name);
     let mut buffer = [0u16; 256];
     let mut size = size_of_val(&buffer) as u32;

@@ -54,6 +54,11 @@ const each = await capture.all({ format: 'png' })
 console.log(windows.active(), windows.open().length)
 const scanner = new system.ProcessScanner() // cheaper than system.processes() when repeated
 console.log(scanner.scan().length, system.memory(), system.machine().isVirtual)
+console.log(system.physicalDisks().map((disk) => disk.model))
+console.log(capture.monitors().some((monitor) => monitor.screens > 1) ? 'duplicated' : 'not duplicated')
+
+// macOS asks the user before a program can see the screen or the keyboard.
+if (!capture.hasPermission()) capture.requestPermission()
 
 // Stop the listeners when you are done. Keep a reference to them until then.
 keys.stop()

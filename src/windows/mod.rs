@@ -63,6 +63,7 @@ pub struct Bounds {
 
 /// A window and the process that owns it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Window {
     /// The identifier the system gives the window. It is only meaningful while the window exists.
     pub id: u64,
@@ -73,6 +74,10 @@ pub struct Window {
     /// The name of that process: the file name of its executable on Windows and Linux
     /// (`chrome.exe`, `firefox`), the name of the application on macOS (`Google Chrome`).
     pub process_name: String,
+    /// The name of the application as the user knows it, such as `Google Chrome`. On Windows it
+    /// is the description in the executable, and on Linux the class of the window. The program
+    /// chooses it, so do not use it to tell programs apart.
+    pub app_name: Option<String>,
     /// The full path of the executable, or of the application bundle on macOS.
     pub path: Option<PathBuf>,
     /// Where the window is.
