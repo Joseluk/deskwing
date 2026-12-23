@@ -1,6 +1,11 @@
 //! Screen capture through GDI.
 
-use windows_sys::Win32::Foundation::{LPARAM, RECT};
+use windows_sys::Win32::Devices::Display::{
+    DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
+    DISPLAYCONFIG_SOURCE_DEVICE_NAME, DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes,
+    QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
+};
+use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, LPARAM, RECT};
 use windows_sys::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleBitmap,
     CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, EnumDisplayMonitors, GetDC,
@@ -34,8 +39,75 @@ pub fn monitors() -> Result<Vec<Monitor>> {
         if listed == 0 {
             return Err(Error::last_os("list the monitors"));
         }
-        Ok(handles.into_iter().filter_map(describe).collect())
+        let shown = names_by_screen();
+        Ok(handles
+            .into_iter()
+            .filter_map(describe)
+            .map(|mut monitor| {
+                let screens = shown.iter().filter(|name| **name == monitor.name).count();
+                monitor.screens = screens.max(1) as u32;
+                monitor
+            })
+            .collect())
     })
+}
+
+/// The name of the monitor that each physical screen shows. Screens that are duplicated give
+/// the same name. It is empty if the system does not answer, as in some remote sessions.
+fn names_by_screen() -> Vec<String> {
+    // The screens can change between asking how many there are and listing them.
+    for _ in 0..3 {
+        let (mut path_count, mut mode_count) = (0u32, 0u32);
+        // SAFETY: both counts are valid places to write.
+        let status = unsafe {
+            GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count)
+        };
+        if status != 0 {
+            return Vec::new();
+        }
+        // SAFETY: both are plain data, for which zero is a valid value.
+        let mut paths: Vec<DISPLAYCONFIG_PATH_INFO> =
+            vec![unsafe { std::mem::zeroed() }; path_count as usize];
+        let mut modes: Vec<DISPLAYCONFIG_MODE_INFO> =
+            vec![unsafe { std::mem::zeroed() }; mode_count as usize];
+        // SAFETY: the counts are those of the arrays, and are updated with what was written.
+        let status = unsafe {
+            QueryDisplayConfig(
+                QDC_ONLY_ACTIVE_PATHS,
+                &mut path_count,
+                paths.as_mut_ptr(),
+                &mut mode_count,
+                modes.as_mut_ptr(),
+                std::ptr::null_mut(),
+            )
+        };
+        if status == ERROR_INSUFFICIENT_BUFFER {
+            continue;
+        }
+        if status != 0 {
+            return Vec::new();
+        }
+        paths.truncate(path_count as usize);
+        return paths.iter().filter_map(source_name).collect();
+    }
+    Vec::new()
+}
+
+fn source_name(path: &DISPLAYCONFIG_PATH_INFO) -> Option<String> {
+    // SAFETY: the header says what is asked and the size of the structure around it.
+    unsafe {
+        let mut request: DISPLAYCONFIG_SOURCE_DEVICE_NAME = std::mem::zeroed();
+        request.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+        request.header.size = size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32;
+        request.header.adapterId = path.sourceInfo.adapterId;
+        request.header.id = path.sourceInfo.id;
+        if DisplayConfigGetDeviceInfo(&mut request.header) != 0 {
+            return None;
+        }
+        let name = &request.viewGdiDeviceName;
+        let length = name.iter().position(|&unit| unit == 0)?;
+        Some(String::from_utf16_lossy(&name[..length]))
+    }
 }
 
 unsafe extern "system" fn collect(
@@ -77,6 +149,7 @@ fn describe(handle: HMONITOR) -> Option<Monitor> {
             height: (area.bottom - area.top).max(0) as u32,
             scale_factor: dpi_x as f32 / 96.0,
             is_primary: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
+            screens: 1,
         })
     }
 }

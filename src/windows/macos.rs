@@ -92,6 +92,7 @@ fn describe(info: &Info) -> Option<Window> {
         id: id as u64,
         title: title.unwrap_or_default(),
         pid: pid as u32,
+        app_name: (!owner.is_empty()).then(|| owner.clone()),
         process_name: owner,
         path: executable(pid).map(|path| bundle_of(&path)),
         bounds: Bounds {

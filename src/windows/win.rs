@@ -1,10 +1,15 @@
 //! Windows through Win32. The rules for which windows count as open follow get-windows.
 
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
 use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
+};
+use windows_sys::Win32::Storage::FileSystem::{
+    GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
 };
 use windows_sys::Win32::System::Threading::{
     OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
@@ -109,6 +114,7 @@ pub(crate) fn describe(hwnd: HWND) -> Option<Window> {
         title: title(hwnd),
         pid,
         process_name: path.as_deref().map(file_name).unwrap_or_default(),
+        app_name: path.as_deref().and_then(app_name),
         path,
         bounds: bounds(hwnd),
     })
@@ -118,6 +124,73 @@ fn file_name(path: &std::path::Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+/// The description that an executable gives of itself. Reading it opens the file, so each path
+/// is read once.
+fn app_name(path: &Path) -> Option<String> {
+    static KNOWN: LazyLock<Mutex<HashMap<PathBuf, Option<String>>>> = LazyLock::new(Mutex::default);
+
+    let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(name) = known.get(path) {
+        return name.clone();
+    }
+    let name = file_description(path);
+    known.insert(path.to_owned(), name.clone());
+    name
+}
+
+fn file_description(path: &Path) -> Option<String> {
+    use std::os::windows::ffi::OsStrExt;
+
+    /// US English in the Windows code page, for files that do not say what they use.
+    const DEFAULT_LANGUAGE: (u16, u16) = (0x0409, 0x04E4);
+
+    let file: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: the path ends in a null, and the buffer has the size that the system asks for.
+    let block = unsafe {
+        let size = GetFileVersionInfoSizeW(file.as_ptr(), std::ptr::null_mut());
+        if size == 0 {
+            return None;
+        }
+        // Numbers of four bytes keep the block aligned, as the system expects.
+        let mut block = vec![0u32; (size as usize).div_ceil(4)];
+        if GetFileVersionInfoW(file.as_ptr(), 0, size, block.as_mut_ptr().cast()) == 0 {
+            return None;
+        }
+        block
+    };
+    // Finds a value of the block: where it starts, and its length in bytes or characters.
+    let query = |name: &str| -> Option<(*const u16, usize)> {
+        let name: Vec<u16> = name.encode_utf16().chain([0]).collect();
+        let mut value = std::ptr::null_mut();
+        let mut length = 0u32;
+        // SAFETY: the block came from the system, and the value points into it.
+        let found = unsafe {
+            VerQueryValueW(
+                block.as_ptr().cast(),
+                name.as_ptr(),
+                &mut value,
+                &mut length,
+            )
+        };
+        (found != 0 && !value.is_null()).then_some((value as *const u16, length as usize))
+    };
+
+    let (language, code_page) = query(r"\VarFileInfo\Translation")
+        .filter(|&(_, bytes)| bytes >= 4)
+        // SAFETY: the list has at least one pair of 16-bit numbers.
+        .map_or(DEFAULT_LANGUAGE, |(pair, _)| unsafe {
+            (pair.read_unaligned(), pair.add(1).read_unaligned())
+        });
+    let (text, length) = query(&format!(
+        r"\StringFileInfo\{language:04x}{code_page:04x}\FileDescription"
+    ))?;
+    // SAFETY: the system says how many characters the text has, and `block` is still alive.
+    let text = unsafe { std::slice::from_raw_parts(text, length) };
+    let end = text.iter().position(|&unit| unit == 0).unwrap_or(length);
+    let text = String::from_utf16_lossy(&text[..end]);
+    (!text.trim().is_empty()).then(|| text.trim().to_owned())
 }
 
 fn title(hwnd: HWND) -> String {
@@ -215,4 +288,19 @@ fn hosted_process(hwnd: HWND, host_pid: u32) -> Option<u32> {
     // SAFETY: `visit` only uses `lparam` as the search it points to, during this call.
     unsafe { EnumChildWindows(hwnd, Some(visit), (&raw mut search) as LPARAM) };
     search.found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_description_of_an_executable() {
+        let system = std::env::var_os("SystemRoot").unwrap();
+        let explorer = Path::new(&system).join("explorer.exe");
+        // The text depends on the language of the system.
+        assert!(app_name(&explorer).is_some_and(|name| name.contains("Windows")));
+        assert_eq!(app_name(&explorer), app_name(&explorer));
+        assert_eq!(app_name(Path::new(r"C:\missing.exe")), None);
+    }
 }

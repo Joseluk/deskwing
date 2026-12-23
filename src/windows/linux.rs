@@ -185,11 +185,12 @@ impl Desktop {
         let path: Option<PathBuf> = (pid != 0)
             .then(|| std::fs::read_link(format!("/proc/{pid}/exe")).ok())
             .flatten();
+        let app_name = self.class(window);
         let process_name = path
             .as_deref()
             .and_then(|path| path.file_name())
             .map(|name| name.to_string_lossy().into_owned())
-            .or_else(|| self.class(window))
+            .or_else(|| app_name.clone())
             .unwrap_or_default();
 
         Window {
@@ -197,6 +198,7 @@ impl Desktop {
             title: self.title(window),
             pid,
             process_name,
+            app_name,
             path,
             bounds: self.bounds(window),
         }

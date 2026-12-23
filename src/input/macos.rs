@@ -33,6 +33,22 @@ const MODIFIERS: [(u32, u64, u64, u8); 8] = [
 const SIDED_BITS: u64 = 0x207F;
 const CAPS_LOCK: (u32, u64) = (57, 0x0001_0000);
 
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGPreflightListenEventAccess() -> bool;
+    fn CGRequestListenEventAccess() -> bool;
+}
+
+pub fn has_permission() -> bool {
+    // SAFETY: the call takes no arguments and only looks.
+    unsafe { CGPreflightListenEventAccess() }
+}
+
+pub fn request_permission() -> bool {
+    // SAFETY: the call takes no arguments.
+    unsafe { CGRequestListenEventAccess() }
+}
+
 pub fn run(handler: Handler, ready: Ready) {
     let handler = RefCell::new(handler);
     let run_loop = CFRunLoop::get_current();

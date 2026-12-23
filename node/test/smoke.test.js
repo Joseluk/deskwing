@@ -31,6 +31,12 @@ test('system describes the machine', () => {
   assert.ok(system.cpu().logicalCores >= 1)
   assert.ok(system.os().name.length > 0)
   assert.equal(typeof system.machine().isVirtual, 'boolean')
+  const codename = system.os().codename
+  assert.ok(codename === undefined || codename.length > 0)
+  for (const disk of system.physicalDisks()) {
+    assert.ok(disk.size > 0 || disk.removable)
+    assert.ok(['hdd', 'ssd', 'unknown'].includes(disk.kind))
+  }
   for (const disk of system.disks()) {
     assert.ok(disk.available <= disk.total)
   }
@@ -70,6 +76,7 @@ test('capture encodes the desktop', { skip: headless }, async (t) => {
   assert.ok(monitors.length > 0)
   for (const [index, monitor] of monitors.entries()) {
     assert.equal(monitor.id, index)
+    assert.ok(monitor.screens >= 1)
     assert.ok(monitor.width > 0 && monitor.height > 0 && monitor.scaleFactor > 0)
     const width = Math.min(320, monitor.width)
     const height = Math.ceil(monitor.height * width / monitor.width)
@@ -95,6 +102,12 @@ test('capture rejects a missing monitor', { skip: headless }, async () => {
 
 test('capture refuses a format it does not know', () => {
   assert.throws(() => capture.desktop({ format: 'gif' }), /jpeg/)
+})
+
+test('permissions can be asked about', () => {
+  const allowed = process.platform === 'darwin' ? [true, false] : [true]
+  assert.ok(allowed.includes(capture.hasPermission()))
+  assert.ok(allowed.includes(input.hasPermission()))
 })
 
 test('input refuses what is not a shortcut', () => {

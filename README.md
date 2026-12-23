@@ -54,8 +54,8 @@ use deskwing::{capture, events, input, system, windows};
 | [`input`](src/input/) | Listens for keys and shortcuts anywhere on the desktop. It only observes: it cannot block, change or delay a key. |
 | [`events`](src/events/) | Reports when the clipboard or the active window changes, when it happens. |
 | [`windows`](src/windows/) | Lists the open windows and the one in front, with the process that owns each. |
-| [`capture`](src/capture/) | Takes a screenshot of every monitor, and scales, joins and encodes them as JPEG or PNG. |
-| [`system`](src/system/) | Lists the processes and describes the memory, processor, system, disks and machine. |
+| [`capture`](src/capture/) | Lists the monitors and tells which are duplicated. Takes a screenshot of each, and scales, joins and encodes them as JPEG or PNG. |
+| [`system`](src/system/) | Lists the processes and describes the memory, processor, system, physical disks, volumes and machine. |
 
 Each module is a Cargo feature of the same name. All are on by default.
 
@@ -130,10 +130,12 @@ thread.
 | `events`, active window | WinEvent hooks | Checked 4 times a second | Properties of the root window |
 | `windows` | Win32 | Core Graphics window list | EWMH properties |
 | `capture` | GDI | Core Graphics | Image of the root window |
-| `system` | [sysinfo](https://github.com/GuillaumeGomez/sysinfo), registry | sysinfo, `sysctl` | sysinfo, DMI |
+| `system` | [sysinfo](https://github.com/GuillaumeGomez/sysinfo), registry, storage requests | sysinfo, `sysctl`, IOKit | sysinfo, DMI, sysfs |
 
 - **macOS** asks the user for permissions: Input Monitoring for `input`, and Screen Recording for
-  `capture` and for the titles of other applications' windows.
+  `capture` and for the titles of other applications' windows. Both modules have a
+  `has_permission` and a `request_permission`. Check the first before you capture: without the
+  permission, macOS gives an image with only the wallpaper and your own windows, not an error.
 - **Wayland** does not let an application see other applications' windows or keys. On a Wayland
   session those calls return `Error::Unsupported`.
 

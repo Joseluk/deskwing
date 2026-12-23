@@ -31,9 +31,16 @@ export declare namespace capture {
     /** JPEG quality from 1 to 100. 85 by default. */
     quality?: number
   }
+  /**
+   * Whether the system lets this program see the screen. Only macOS asks the user for it.
+   *
+   * Without the permission, macOS gives screenshots with only the wallpaper and this program's
+   * own windows, and leaves out the titles of other applications' windows.
+   */
+  export function hasPermission(): boolean
   /** Takes a screenshot of one monitor, given its position in `monitors()`, and encodes it. */
   export function monitor(id: number, options?: capture.EncodeOptions | undefined | null): Promise<Buffer>
-  /** A monitor that shows part of the desktop. */
+  /** A part of the desktop. Screens that mirror each other are one monitor. */
   export interface MonitorInfo {
     /** The position of the monitor in `monitors()`, left to right. */
     id: number
@@ -44,9 +51,16 @@ export declare namespace capture {
     height: number
     scaleFactor: number
     isPrimary: boolean
+    /** How many physical screens show it: more than 1 when they are duplicated. */
+    screens: number
   }
   /** Lists the monitors, left to right and then top to bottom. */
   export function monitors(): Array<capture.MonitorInfo>
+  /**
+   * Asks the user for the permission to see the screen, and returns whether it is granted.
+   * macOS shows its question once.
+   */
+  export function requestPermission(): boolean
 }
 
 export declare namespace events {
@@ -74,6 +88,8 @@ export declare namespace events {
 }
 
 export declare namespace input {
+  /** Whether the system lets this program listen to the keyboard. Only macOS asks the user for it. */
+  export function hasPermission(): boolean
   /** A key going down or up. */
   export interface KeyEvent {
     /**
@@ -103,6 +119,11 @@ export declare namespace input {
    * on macOS and Control elsewhere.
    */
   export function onShortcut(shortcuts: Array<string>, callback: ((arg0: string, arg1: number) => void)): Listener
+  /**
+   * Asks the user for the permission to listen to the keyboard, and returns whether it is
+   * granted. macOS shows its question once.
+   */
+  export function requestPermission(): boolean
 }
 
 export declare namespace system {
@@ -166,10 +187,25 @@ export declare namespace system {
     name: string
     version: string
     longVersion: string
+    /** The name of the release, such as `25H2`, `Sequoia` or `noble`, if it has one. */
+    codename?: string
     kernelVersion: string
     /** The architecture the system runs on, which can differ from that of the program. */
     arch: string
   }
+  /** A disk of the machine, whatever volumes it holds. */
+  export interface PhysicalDisk {
+    /** Such as `Samsung SSD 990 PRO 2TB`. Missing when the disk does not say. */
+    model?: string
+    /** Many disks only say it as part of the model. */
+    vendor?: string
+    kind: 'hdd' | 'ssd' | 'unknown'
+    /** Size in bytes, or 0 when it is not known. */
+    size: number
+    removable: boolean
+  }
+  /** Lists the physical disks. Optical drives and disk images are left out. */
+  export function physicalDisks(): Array<system.PhysicalDisk>
   /** Returns every process that is running now, ordered by identifier. */
   export function processes(): Array<system.ProcessInfo>
   /** A running process. */
@@ -184,6 +220,8 @@ export declare namespace system {
     memory: number
     /** When the process started, in seconds since the Unix epoch. */
     startTime: number
+    /** Whether it runs as the same user as this program. */
+    sameUser: boolean
   }
 }
 
@@ -209,6 +247,11 @@ export declare namespace windows {
      * on macOS.
      */
     processName: string
+    /**
+     * The name of the application as the user knows it, such as `Google Chrome`. The program
+     * chooses it, so do not use it to tell programs apart.
+     */
+    appName?: string
     /** The full path of the executable, or of the application bundle on macOS. */
     path?: string
     bounds: windows.Bounds

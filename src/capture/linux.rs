@@ -29,6 +29,7 @@ pub fn monitors() -> Result<Vec<Monitor>> {
             height: screen.height_in_pixels.into(),
             scale_factor: 1.0,
             is_primary: true,
+            screens: 1,
         }]);
     }
 
@@ -52,6 +53,7 @@ pub fn monitors() -> Result<Vec<Monitor>> {
             // X11 has one scale for the whole desktop, which applications apply themselves.
             scale_factor: 1.0,
             is_primary: info.primary,
+            screens: info.outputs.len().max(1) as u32,
         })
         .collect())
 }
