@@ -59,3 +59,18 @@ desktop.stop()
 - On macOS, sign it with the rest of the application, and declare why the application needs
   Input Monitoring and Screen Recording.
 - Call it from the main process. The listeners call back on the main thread without blocking it.
+
+## Test live copy events on macOS
+
+From this directory, after building the addon, run:
+
+```sh
+DESKWING_LIVE_COPY=1 node --test test/live-copy.test.js
+```
+
+With Input Monitoring enabled, select plain text in an editor and press Command+C.
+Wait at least one second, then copy a different selection with Command+C. This replaces
+your clipboard. The test only observes the copy shortcut and clipboard types. It never
+reads the copied text. It pairs each shortcut with a text change within two seconds,
+in either order, and stops after two pairs or three minutes. The normal suite runs
+without this manual step.

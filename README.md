@@ -32,8 +32,9 @@ those applications.
 
 On macOS 27.0 (Apple M5), the Rust and Node.js tests ran with one 2940 × 1912 Retina
 display at 2× scale. They checked native and resized captures, window and process queries,
-and starting and stopping listeners. This run did not exercise multiple displays or verify
-delivery of live keyboard and clipboard events.
+and starting and stopping listeners. The [live copy test](node/README.md#test-live-copy-events-on-macos)
+also matched two Command+C presses with two text clipboard changes. Multiple displays
+were not tested on this Mac.
 
 ## Modules
 
