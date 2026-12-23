@@ -13,6 +13,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Without -noreset, Xvfb starts over when its last client leaves, and drops whoever connects
+  # at that moment.
+  XVFB_SCREEN: -screen 0 1280x1024x24 -noreset
 
 jobs:
   build:
@@ -54,7 +57,7 @@ jobs:
         run: |
           node -p "process.platform + ' ' + process.arch"
           if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a npm test
+            xvfb-run -a -s "$XVFB_SCREEN" npm test
           else
             npm test
           fi
