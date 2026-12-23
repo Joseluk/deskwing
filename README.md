@@ -9,6 +9,7 @@
 <p align="center">
   <a href="https://github.com/Joseluk/deskwing/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Joseluk/deskwing/ci.yml?branch=main&style=flat-square&label=ci"></a>
   <a href="https://crates.io/crates/deskwing"><img alt="crates.io" src="https://img.shields.io/crates/v/deskwing?style=flat-square&color=f25a1d"></a>
+  <a href="https://www.npmjs.com/package/@joseluk/deskwing"><img alt="npm" src="https://img.shields.io/npm/v/@joseluk/deskwing?style=flat-square&color=f25a1d"></a>
   <a href="https://docs.rs/deskwing"><img alt="docs.rs" src="https://img.shields.io/docsrs/deskwing?style=flat-square"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-f25a1d?style=flat-square"></a>
 </p>
@@ -101,15 +102,14 @@ cargo run --example watch -- 30                      # shortcuts, clipboard and 
 
 ### From Node.js and Electron
 
-The addon in [`node/`](node/) has the same five modules. It is not on npm yet, so build it:
+The addon in [`node/`](node/) has the same five modules. It comes compiled for each platform:
 
 ```sh
-git clone https://github.com/Joseluk/deskwing && cd deskwing/node
-npm install && npm run build && npm test
+npm install @joseluk/deskwing
 ```
 
 ```js
-const { capture, events, input, system, windows } = require('./deskwing/node')
+const { capture, events, input, system, windows } = require('@joseluk/deskwing')
 
 const keys = input.onShortcut(['CmdOrCtrl+V', 'Meta+Shift+S'], (shortcut) => console.log(shortcut))
 const desktop = events.listen({}, (event) => console.log(event.type, event.window?.title))
@@ -129,13 +129,33 @@ thread.
 | `events`, clipboard | Clipboard format listener | Change counter, read 4 times a second | XFIXES |
 | `events`, active window | WinEvent hooks | Checked 4 times a second | Properties of the root window |
 | `windows` | Win32 | Core Graphics window list | EWMH properties |
-| `capture` | GDI | [xcap](https://github.com/nashaofu/xcap) | Image of the root window |
+| `capture` | GDI | Core Graphics | Image of the root window |
 | `system` | [sysinfo](https://github.com/GuillaumeGomez/sysinfo), registry | sysinfo, `sysctl` | sysinfo, DMI |
 
 - **macOS** asks the user for permissions: Input Monitoring for `input`, and Screen Recording for
   `capture` and for the titles of other applications' windows.
 - **Wayland** does not let an application see other applications' windows or keys. On a Wayland
   session those calls return `Error::Unsupported`.
+
+### Supported systems
+
+Compared with the npm packages that do the same work. The minimums of the others come from their
+documentation and from the binaries they ship.
+
+| | Windows | macOS | Linux | Wayland |
+| --- | --- | --- | --- | --- |
+| **deskwing** | 10, x64 and arm64 | 11, x64 and arm64 | glibc 2.17, x64 and arm64 | `system` only |
+| keyspy 1.1.1 | x64 only | 10.14 | glibc 2.38, x64 only | No |
+| get-windows 9.3.0 | 7 | 10.14 | Needs `xprop` and `xwininfo` | No |
+| screenshot-desktop 1.15.4 | Needs the .NET Framework compiler | Yes | Needs ImageMagick or scrot | No |
+| systeminformation 5.33.0 | Needs PowerShell | Yes | Yes | Yes |
+
+glibc 2.17 is from 2012, and glibc 2.38 came with Ubuntu 24.04. Node.js and Electron have minimums
+of their own, which are often higher: Electron 37 needs Windows 10 or macOS 11.
+
+Wayland leaves it to each desktop to offer what deskwing needs. GNOME offers no protocol to list
+windows or to watch the clipboard. KDE Plasma offers one for the clipboard. Sway, Hyprland and COSMIC
+offer both. deskwing uses none of them yet.
 
 ## Benchmarks
 

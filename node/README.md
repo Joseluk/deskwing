@@ -7,10 +7,19 @@ the Node.js addon of [deskwing](https://github.com/Joseluk/deskwing), with the s
 It is one native addon. It starts no helper process, and it does not need to be rebuilt for each
 version of Node.js or Electron, because it uses Node-API.
 
-## Build
+## Install
 
-The package is not on npm yet. Build it from the repository with Rust 1.95 or later and Node.js
-18 or later:
+```sh
+npm install @joseluk/deskwing
+```
+
+The addon comes compiled for x64 and arm64 on Windows, on macOS 11 or later, and on Linux with
+glibc 2.17 or later. npm downloads only the one for your machine. Nothing is compiled, and no
+install script runs. It needs Node.js 18 or later.
+
+## Build from source
+
+With Rust 1.95 or later:
 
 ```sh
 npm install
