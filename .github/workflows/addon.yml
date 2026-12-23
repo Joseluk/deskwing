@@ -23,7 +23,8 @@ jobs:
           - { os: windows-2025, target: x86_64-pc-windows-msvc }
           - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
           - { os: macos-15-intel, target: x86_64-apple-darwin }
-          - { os: macos-15, target: aarch64-apple-darwin }
+          # Built on Intel and tested below: GitHub is often short of arm64 Macs.
+          - { os: macos-15-intel, target: aarch64-apple-darwin, cross: true }
           # Linked against glibc 2.17, so that the addon runs on old distributions too.
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, flags: --use-napi-cross }
           - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, flags: --use-napi-cross }
@@ -49,6 +50,7 @@ jobs:
       - run: npm ci
       - run: npm run build -- --target ${{ matrix.target }} ${{ matrix.flags }}
       - name: Test
+        if: ${{ !matrix.cross }}
         run: |
           node -p "process.platform + ' ' + process.arch"
           if [ "$RUNNER_OS" = Linux ]; then
@@ -76,3 +78,20 @@ jobs:
           name: bindings-${{ matrix.target }}
           path: node/*.node
           if-no-files-found: error
+
+  test-macos-arm64:
+    needs: build
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: node
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bindings-aarch64-apple-darwin
+          path: node
+      - run: npm test
