@@ -1,0 +1,25 @@
+name: Bug report
+description: Something deskwing does wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include the smallest program that shows it, and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: The operating system and its version. On Linux, also the desktop and whether the session is X11 or Wayland.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: The deskwing version or commit, `rustc --version`, and `node --version` if you use the addon.
+    validations:
+      required: true
