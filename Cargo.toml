@@ -23,7 +23,7 @@ include = [
 ]
 
 [workspace]
-members = ["."]
+members = [".", "node"]
 
 [features]
 default = ["capture", "events", "input", "system", "windows"]

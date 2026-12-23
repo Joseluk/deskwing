@@ -1,0 +1,19 @@
+[package]
+name = "deskwing-node"
+version = "0.1.0"
+edition = "2024"
+description = "Node.js bindings for deskwing."
+license = "MIT"
+repository = "https://github.com/Joseluk/deskwing"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+deskwing = { path = ".." }
+napi = { version = "3.18.0", default-features = false, features = ["napi8"] }
+napi-derive = "3.9.0"
+
+[build-dependencies]
+napi-build = "2.8.0"

@@ -1,0 +1,53 @@
+{
+  "name": "@joseluk/deskwing",
+  "version": "0.1.0",
+  "description": "Native desktop events, screen capture and system information for Node.js and Electron.",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Joseluk/deskwing.git",
+    "directory": "node"
+  },
+  "homepage": "https://github.com/Joseluk/deskwing#readme",
+  "bugs": "https://github.com/Joseluk/deskwing/issues",
+  "keywords": [
+    "desktop",
+    "clipboard",
+    "screenshot",
+    "keyboard",
+    "shortcut",
+    "active-window",
+    "processes",
+    "electron",
+    "napi-rs",
+    "rust"
+  ],
+  "files": [
+    "index.js",
+    "index.d.ts"
+  ],
+  "napi": {
+    "binaryName": "deskwing",
+    "targets": [
+      "x86_64-pc-windows-msvc",
+      "aarch64-pc-windows-msvc",
+      "x86_64-apple-darwin",
+      "aarch64-apple-darwin",
+      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu"
+    ]
+  },
+  "engines": {
+    "node": ">= 18"
+  },
+  "scripts": {
+    "build": "napi build --platform --release",
+    "build:debug": "napi build --platform",
+    "test": "node --test test/smoke.test.js"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "^3.13.0"
+  }
+}

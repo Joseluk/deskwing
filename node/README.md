@@ -1,0 +1,61 @@
+# deskwing for Node.js
+
+Native desktop events, screen capture and system information for Node.js and Electron. This is
+the Node.js addon of [deskwing](https://github.com/Joseluk/deskwing), with the same five modules:
+`capture`, `events`, `input`, `system` and `windows`.
+
+It is one native addon. It starts no helper process, and it does not need to be rebuilt for each
+version of Node.js or Electron, because it uses Node-API.
+
+## Build
+
+The package is not on npm yet. Build it from the repository with Rust 1.95 or later and Node.js
+18 or later:
+
+```sh
+npm install
+npm run build
+npm test
+```
+
+`npm run build` writes the addon (`deskwing.<platform>.node`), its loader (`index.js`) and its
+types (`index.d.ts`) into this folder.
+
+## Use
+
+```js
+const { capture, events, input, system, windows } = require('@joseluk/deskwing')
+
+// Shortcuts. Only these reach JavaScript; the other keys stay in the listener thread.
+const keys = input.onShortcut(['CmdOrCtrl+V', 'Meta+Shift+S'], (shortcut, index) => {
+  console.log('pressed', shortcut)
+})
+
+// The clipboard and the active window, reported when they change.
+const desktop = events.listen({ clipboard: true, activeWindow: true }, (event) => {
+  if (event.type === 'clipboard') console.log('copied', event.clipboard)
+  else console.log('in front', event.window.processName, event.window.title)
+})
+
+// Screenshots are taken and encoded on another thread, and arrive as Buffers.
+const whole = await capture.desktop({ monitorMaxWidth: 1280, quality: 85 })
+const each = await capture.all({ format: 'png' })
+
+// Windows, processes and the machine.
+console.log(windows.active(), windows.open().length)
+const scanner = new system.ProcessScanner() // cheaper than system.processes() when repeated
+console.log(scanner.scan().length, system.memory(), system.machine().isVirtual)
+
+// Stop the listeners when you are done. Keep a reference to them until then.
+keys.stop()
+desktop.stop()
+```
+
+[`index.d.ts`](index.d.ts) documents every function once the addon is built.
+
+## In Electron
+
+- Keep the `.node` file outside the asar archive, for example with `asarUnpack`.
+- On macOS, sign it with the rest of the application, and declare why the application needs
+  Input Monitoring and Screen Recording.
+- Call it from the main process. The listeners call back on the main thread without blocking it.

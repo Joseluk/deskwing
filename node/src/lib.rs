@@ -1,0 +1,634 @@
+//! Node.js bindings for deskwing. Each Rust module becomes a namespace of the package.
+
+use napi::bindgen_prelude::*;
+use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
+use napi_derive::napi;
+
+fn to_js_error(error: deskwing::Error) -> Error {
+    Error::from_reason(error.to_string())
+}
+
+fn path_text(path: Option<std::path::PathBuf>) -> Option<String> {
+    path.map(|path| path.to_string_lossy().into_owned())
+}
+
+/// A running listener. Keep a reference to it: it stops when it is garbage-collected.
+#[napi]
+pub struct Listener {
+    inner: Option<deskwing::Listener>,
+}
+
+#[napi]
+impl Listener {
+    /// Stops listening. The callback is not called again.
+    #[napi]
+    pub fn stop(&mut self) {
+        self.inner.take();
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// system
+// ---------------------------------------------------------------------------------------
+
+/// A running process.
+#[napi(object, namespace = "system")]
+pub struct ProcessInfo {
+    pub pid: u32,
+    pub parent_pid: Option<u32>,
+    /// Usually the file name of the executable.
+    pub name: String,
+    /// The full path of the executable, when the system lets this process see it.
+    pub path: Option<String>,
+    /// Resident memory, in bytes.
+    pub memory: f64,
+    /// When the process started, in seconds since the Unix epoch.
+    pub start_time: f64,
+}
+
+impl From<deskwing::system::Process> for ProcessInfo {
+    fn from(process: deskwing::system::Process) -> Self {
+        Self {
+            pid: process.pid,
+            parent_pid: process.parent_pid,
+            name: process.name,
+            path: path_text(process.path),
+            memory: process.memory as f64,
+            start_time: process.start_time as f64,
+        }
+    }
+}
+
+/// Returns every process that is running now, ordered by identifier.
+#[napi(namespace = "system")]
+pub fn processes() -> Result<Vec<ProcessInfo>> {
+    let processes = deskwing::system::processes().map_err(to_js_error)?;
+    Ok(processes.into_iter().map(Into::into).collect())
+}
+
+/// Lists processes again and again. Later scans are cheaper than the first one.
+#[napi(namespace = "system")]
+pub struct ProcessScanner {
+    inner: deskwing::system::ProcessScanner,
+}
+
+#[napi(namespace = "system")]
+impl ProcessScanner {
+    #[napi(constructor)]
+    pub fn new() -> Result<Self> {
+        Ok(Self {
+            inner: deskwing::system::ProcessScanner::new().map_err(to_js_error)?,
+        })
+    }
+
+    /// Returns every process that is running now, ordered by identifier.
+    #[napi]
+    pub fn scan(&mut self) -> Vec<ProcessInfo> {
+        self.inner.scan().into_iter().map(Into::into).collect()
+    }
+}
+
+/// Physical memory, in bytes.
+#[napi(object, namespace = "system")]
+pub struct Memory {
+    pub total: f64,
+    pub available: f64,
+    pub used: f64,
+}
+
+/// Reads how much physical memory there is and how much is in use.
+#[napi(namespace = "system")]
+pub fn memory() -> Result<Memory> {
+    let memory = deskwing::system::memory().map_err(to_js_error)?;
+    Ok(Memory {
+        total: memory.total as f64,
+        available: memory.available as f64,
+        used: memory.used as f64,
+    })
+}
+
+/// The processor.
+#[napi(object, namespace = "system")]
+pub struct Cpu {
+    pub brand: String,
+    pub vendor: String,
+    pub physical_cores: Option<u32>,
+    pub logical_cores: u32,
+    pub frequency_mhz: u32,
+    /// Such as `x86_64` or `arm64`.
+    pub arch: String,
+}
+
+/// Describes the processor.
+#[napi(namespace = "system")]
+pub fn cpu() -> Result<Cpu> {
+    let cpu = deskwing::system::cpu().map_err(to_js_error)?;
+    Ok(Cpu {
+        brand: cpu.brand,
+        vendor: cpu.vendor,
+        physical_cores: cpu.physical_cores.map(|cores| cores as u32),
+        logical_cores: cpu.logical_cores as u32,
+        frequency_mhz: cpu.frequency_mhz as u32,
+        arch: cpu.arch,
+    })
+}
+
+/// The operating system.
+#[napi(object, namespace = "system")]
+pub struct Os {
+    pub name: String,
+    pub version: String,
+    pub long_version: String,
+    pub kernel_version: String,
+    /// The architecture the system runs on, which can differ from that of the program.
+    pub arch: String,
+}
+
+/// Describes the operating system.
+#[napi(namespace = "system")]
+pub fn os() -> Result<Os> {
+    let os = deskwing::system::os().map_err(to_js_error)?;
+    Ok(Os {
+        name: os.name,
+        version: os.version,
+        long_version: os.long_version,
+        kernel_version: os.kernel_version,
+        arch: os.arch,
+    })
+}
+
+/// A mounted volume.
+#[napi(object, namespace = "system")]
+pub struct Disk {
+    pub name: String,
+    pub mount_point: String,
+    pub file_system: String,
+    #[napi(ts_type = "'hdd' | 'ssd' | 'unknown'")]
+    pub kind: String,
+    /// Size in bytes.
+    pub total: f64,
+    /// Free bytes available to the current user.
+    pub available: f64,
+    pub removable: bool,
+}
+
+/// Lists the mounted volumes.
+#[napi(namespace = "system")]
+pub fn disks() -> Result<Vec<Disk>> {
+    use deskwing::system::DiskKind;
+
+    let disks = deskwing::system::disks().map_err(to_js_error)?;
+    Ok(disks
+        .into_iter()
+        .map(|disk| Disk {
+            name: disk.name,
+            mount_point: disk.mount_point.to_string_lossy().into_owned(),
+            file_system: disk.file_system,
+            kind: match disk.kind {
+                DiskKind::Hdd => "hdd",
+                DiskKind::Ssd => "ssd",
+                DiskKind::Unknown => "unknown",
+            }
+            .to_owned(),
+            total: disk.total as f64,
+            available: disk.available as f64,
+            removable: disk.removable,
+        })
+        .collect())
+}
+
+/// The computer, and whether it is a virtual machine.
+#[napi(object, namespace = "system")]
+pub struct Machine {
+    pub manufacturer: Option<String>,
+    pub model: Option<String>,
+    /// The hypervisor that the processor reports. `Hyper-V` alone does not mean that this is
+    /// a virtual machine: Windows runs on it on physical machines too.
+    pub hypervisor: Option<String>,
+    pub is_virtual: bool,
+}
+
+/// Describes the machine and tells whether it looks like a virtual one.
+#[napi(namespace = "system")]
+pub fn machine() -> Result<Machine> {
+    let machine = deskwing::system::machine().map_err(to_js_error)?;
+    Ok(Machine {
+        manufacturer: machine.manufacturer,
+        model: machine.model,
+        hypervisor: machine.hypervisor,
+        is_virtual: machine.is_virtual,
+    })
+}
+
+// ---------------------------------------------------------------------------------------
+// windows
+// ---------------------------------------------------------------------------------------
+
+/// Where a window is on the desktop, in pixels.
+#[napi(object, namespace = "windows")]
+pub struct Bounds {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// A window and the process that owns it.
+#[napi(object, namespace = "windows")]
+pub struct WindowInfo {
+    pub id: f64,
+    pub title: String,
+    pub pid: u32,
+    /// The file name of the executable on Windows and Linux, the name of the application
+    /// on macOS.
+    pub process_name: String,
+    /// The full path of the executable, or of the application bundle on macOS.
+    pub path: Option<String>,
+    pub bounds: Bounds,
+}
+
+impl From<deskwing::windows::Window> for WindowInfo {
+    fn from(window: deskwing::windows::Window) -> Self {
+        Self {
+            id: window.id as f64,
+            title: window.title,
+            pid: window.pid,
+            process_name: window.process_name,
+            path: path_text(window.path),
+            bounds: Bounds {
+                x: window.bounds.x,
+                y: window.bounds.y,
+                width: window.bounds.width,
+                height: window.bounds.height,
+            },
+        }
+    }
+}
+
+/// Returns the window that has the keyboard focus, or `null` when no window has it.
+#[napi(namespace = "windows")]
+pub fn active() -> Result<Option<WindowInfo>> {
+    Ok(deskwing::windows::active()
+        .map_err(to_js_error)?
+        .map(Into::into))
+}
+
+/// Returns the windows that the user can see and switch to, front to back.
+#[napi(namespace = "windows")]
+pub fn open() -> Result<Vec<WindowInfo>> {
+    let windows = deskwing::windows::open().map_err(to_js_error)?;
+    Ok(windows.into_iter().map(Into::into).collect())
+}
+
+// ---------------------------------------------------------------------------------------
+// input
+// ---------------------------------------------------------------------------------------
+
+/// A key going down or up.
+#[napi(object, namespace = "input")]
+pub struct KeyEvent {
+    /// `A`-`Z`, `0`-`9`, `F1`-`F24`, or a name such as `Control`, `Enter` or `PrintScreen`.
+    /// `Unknown` for any other key; see `code`.
+    pub key: String,
+    pub pressed: bool,
+    /// `true` when the key was already down and the system repeats it.
+    pub repeat: bool,
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+    pub meta: bool,
+    /// The code the system gave.
+    pub code: u32,
+    /// `true` when a program, not a keyboard, produced the key. Only Windows tells.
+    pub injected: bool,
+}
+
+fn key_name(key: deskwing::input::Key) -> String {
+    use deskwing::input::Key;
+
+    match key {
+        Key::Char(c) => c.to_string(),
+        Key::F(number) => format!("F{number}"),
+        Key::Other(_) => "Unknown".to_owned(),
+        named => format!("{named:?}"),
+    }
+}
+
+/// Calls `callback` for every key that goes down or up, anywhere on the desktop.
+#[napi(namespace = "input", js_name = "listen")]
+pub fn input_listen(
+    callback: ThreadsafeFunction<KeyEvent, (), KeyEvent, Status, false>,
+) -> Result<Listener> {
+    let inner = deskwing::input::listen(move |event| {
+        let event = KeyEvent {
+            key: key_name(event.key),
+            pressed: event.pressed,
+            repeat: event.repeat,
+            ctrl: event.modifiers.ctrl,
+            shift: event.modifiers.shift,
+            alt: event.modifiers.alt,
+            meta: event.modifiers.meta,
+            code: event.code,
+            injected: event.injected,
+        };
+        callback.call(event, ThreadsafeFunctionCallMode::NonBlocking);
+    })
+    .map_err(to_js_error)?;
+    Ok(Listener { inner: Some(inner) })
+}
+
+/// Calls `callback` when one of `shortcuts` is pressed, with the shortcut as given and its
+/// position in the list. No other key reaches JavaScript.
+///
+/// Shortcuts are written like `Ctrl+V`, `Cmd+Shift+4` or `Win+G`. `CmdOrCtrl` means Command
+/// on macOS and Control elsewhere.
+#[napi(namespace = "input")]
+#[allow(clippy::type_complexity)]
+pub fn on_shortcut(
+    shortcuts: Vec<String>,
+    callback: ThreadsafeFunction<FnArgs<(String, u32)>, (), FnArgs<(String, u32)>, Status, false>,
+) -> Result<Listener> {
+    let parsed = shortcuts
+        .iter()
+        .map(|text| text.parse::<deskwing::input::Shortcut>())
+        .collect::<deskwing::Result<Vec<_>>>()
+        .map_err(to_js_error)?;
+
+    let inner = deskwing::input::on_shortcut(parsed, move |_shortcut, index| {
+        let arguments = (shortcuts[index].clone(), index as u32);
+        callback.call(arguments.into(), ThreadsafeFunctionCallMode::NonBlocking);
+    })
+    .map_err(to_js_error)?;
+    Ok(Listener { inner: Some(inner) })
+}
+
+// ---------------------------------------------------------------------------------------
+// events
+// ---------------------------------------------------------------------------------------
+
+/// What kinds of data the clipboard holds. It says nothing about the data itself.
+#[napi(object, namespace = "events")]
+pub struct ClipboardContent {
+    pub text: bool,
+    pub image: bool,
+    pub files: bool,
+}
+
+/// Something that changed on the desktop.
+#[napi(object, namespace = "events")]
+pub struct DesktopEvent {
+    #[napi(js_name = "type", ts_type = "'clipboard' | 'activeWindow'")]
+    pub kind: String,
+    /// Set when `type` is `clipboard`.
+    pub clipboard: Option<ClipboardContent>,
+    /// Set when `type` is `activeWindow`.
+    #[napi(ts_type = "windows.WindowInfo")]
+    pub window: Option<WindowInfo>,
+}
+
+/// Which events to listen for. Both are on by default.
+#[napi(object, namespace = "events")]
+pub struct ListenOptions {
+    pub clipboard: Option<bool>,
+    pub active_window: Option<bool>,
+}
+
+/// Calls `callback` when the clipboard or the active window changes.
+#[napi(namespace = "events", js_name = "listen")]
+pub fn events_listen(
+    options: Option<ListenOptions>,
+    callback: ThreadsafeFunction<DesktopEvent, (), DesktopEvent, Status, false>,
+) -> Result<Listener> {
+    use deskwing::events::{Event, Options};
+
+    let options = Options {
+        clipboard: options
+            .as_ref()
+            .and_then(|options| options.clipboard)
+            .unwrap_or(true),
+        active_window: options
+            .as_ref()
+            .and_then(|options| options.active_window)
+            .unwrap_or(true),
+    };
+    let inner = deskwing::events::listen(options, move |event| {
+        let event = match event {
+            Event::Clipboard(content) => DesktopEvent {
+                kind: "clipboard".to_owned(),
+                clipboard: Some(ClipboardContent {
+                    text: content.text,
+                    image: content.image,
+                    files: content.files,
+                }),
+                window: None,
+            },
+            Event::ActiveWindow(window) => DesktopEvent {
+                kind: "activeWindow".to_owned(),
+                clipboard: None,
+                window: Some(window.into()),
+            },
+            _ => return,
+        };
+        callback.call(event, ThreadsafeFunctionCallMode::NonBlocking);
+    })
+    .map_err(to_js_error)?;
+    Ok(Listener { inner: Some(inner) })
+}
+
+// ---------------------------------------------------------------------------------------
+// capture
+// ---------------------------------------------------------------------------------------
+
+/// A monitor that shows part of the desktop.
+#[napi(object, namespace = "capture")]
+pub struct MonitorInfo {
+    /// The position of the monitor in `monitors()`, left to right.
+    pub id: u32,
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub scale_factor: f64,
+    pub is_primary: bool,
+}
+
+/// Lists the monitors, left to right and then top to bottom.
+#[napi(namespace = "capture")]
+pub fn monitors() -> Result<Vec<MonitorInfo>> {
+    let monitors = deskwing::capture::monitors().map_err(to_js_error)?;
+    Ok(monitors
+        .into_iter()
+        .map(|monitor| MonitorInfo {
+            id: monitor.id,
+            name: monitor.name,
+            x: monitor.x,
+            y: monitor.y,
+            width: monitor.width,
+            height: monitor.height,
+            scale_factor: monitor.scale_factor.into(),
+            is_primary: monitor.is_primary,
+        })
+        .collect())
+}
+
+/// How to scale and encode a screenshot.
+#[napi(object, namespace = "capture")]
+pub struct EncodeOptions {
+    /// Scale the image down to at most this width. It is never scaled up.
+    pub max_width: Option<u32>,
+    /// For `desktop()`: scale each monitor down to at most this width before joining them.
+    pub monitor_max_width: Option<u32>,
+    /// `jpeg` by default.
+    #[napi(ts_type = "'jpeg' | 'png'")]
+    pub format: Option<String>,
+    /// JPEG quality from 1 to 100. 85 by default.
+    pub quality: Option<u32>,
+}
+
+#[derive(Clone, Copy)]
+struct Encoding {
+    max_width: Option<u32>,
+    monitor_max_width: Option<u32>,
+    png: bool,
+    quality: u8,
+}
+
+impl Encoding {
+    fn from_options(options: Option<EncodeOptions>) -> Result<Self> {
+        let Some(options) = options else {
+            return Ok(Self {
+                max_width: None,
+                monitor_max_width: None,
+                png: false,
+                quality: 85,
+            });
+        };
+        let png = match options.format.as_deref() {
+            None | Some("jpeg") | Some("jpg") => false,
+            Some("png") => true,
+            Some(other) => {
+                return Err(Error::from_reason(format!(
+                    "`{other}` is not `jpeg` or `png`"
+                )));
+            }
+        };
+        Ok(Self {
+            max_width: options.max_width,
+            monitor_max_width: options.monitor_max_width,
+            png,
+            quality: options.quality.unwrap_or(85).clamp(1, 100) as u8,
+        })
+    }
+
+    fn encode(self, frame: deskwing::capture::Frame) -> deskwing::Result<Vec<u8>> {
+        let frame = match self.max_width {
+            Some(max_width) => frame.fit_width(max_width)?,
+            None => frame,
+        };
+        if self.png {
+            frame.encode_png()
+        } else {
+            frame.encode_jpeg(self.quality)
+        }
+    }
+}
+
+/// What a capture task takes a screenshot of.
+enum Target {
+    /// Every monitor, joined side by side.
+    Desktop,
+    /// One monitor, by its position in `monitors()`.
+    Monitor(u32),
+}
+
+/// Captures and encodes one image away from the JavaScript thread.
+pub struct ImageTask {
+    target: Target,
+    encoding: Encoding,
+}
+
+impl Task for ImageTask {
+    type Output = Vec<u8>;
+    type JsValue = Buffer;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let frame = match self.target {
+            Target::Desktop => deskwing::capture::capture_all().and_then(|frames| {
+                let frames = match self.encoding.monitor_max_width {
+                    Some(width) => frames
+                        .into_iter()
+                        .map(|frame| frame.fit_width(width))
+                        .collect::<deskwing::Result<Vec<_>>>()?,
+                    None => frames,
+                };
+                deskwing::capture::stitch(&frames)
+            }),
+            Target::Monitor(id) => deskwing::capture::monitors().and_then(|monitors| {
+                monitors
+                    .get(id as usize)
+                    .ok_or_else(|| deskwing::Error::Invalid(format!("there is no monitor {id}")))?
+                    .capture()
+            }),
+        };
+        frame
+            .and_then(|frame| self.encoding.encode(frame))
+            .map_err(to_js_error)
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.into())
+    }
+}
+
+/// Captures and encodes one image per monitor away from the JavaScript thread.
+pub struct ImagesTask {
+    encoding: Encoding,
+}
+
+impl Task for ImagesTask {
+    type Output = Vec<Vec<u8>>;
+    type JsValue = Vec<Buffer>;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        deskwing::capture::capture_all()
+            .and_then(|frames| {
+                frames
+                    .into_iter()
+                    .map(|frame| self.encoding.encode(frame))
+                    .collect()
+            })
+            .map_err(to_js_error)
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.into_iter().map(Into::into).collect())
+    }
+}
+
+/// Takes a screenshot of every monitor and returns them joined side by side, encoded.
+#[napi(namespace = "capture", ts_return_type = "Promise<Buffer>")]
+pub fn desktop(options: Option<EncodeOptions>) -> Result<AsyncTask<ImageTask>> {
+    let encoding = Encoding::from_options(options)?;
+    Ok(AsyncTask::new(ImageTask {
+        target: Target::Desktop,
+        encoding,
+    }))
+}
+
+/// Takes a screenshot of one monitor, given its position in `monitors()`, and encodes it.
+#[napi(namespace = "capture", ts_return_type = "Promise<Buffer>")]
+pub fn monitor(id: u32, options: Option<EncodeOptions>) -> Result<AsyncTask<ImageTask>> {
+    let encoding = Encoding::from_options(options)?;
+    Ok(AsyncTask::new(ImageTask {
+        target: Target::Monitor(id),
+        encoding,
+    }))
+}
+
+/// Takes a screenshot of every monitor and returns one encoded image for each.
+#[napi(namespace = "capture", ts_return_type = "Promise<Buffer[]>")]
+pub fn all(options: Option<EncodeOptions>) -> Result<AsyncTask<ImagesTask>> {
+    let encoding = Encoding::from_options(options)?;
+    Ok(AsyncTask::new(ImagesTask { encoding }))
+}
