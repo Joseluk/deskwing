@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="164 14 672 672" role="img"><title>deskwing</title><defs>
+<linearGradient id="f1" gradientUnits="userSpaceOnUse" x1="250" y1="440" x2="830" y2="100"><stop stop-color="#b3261e"/><stop offset="1" stop-color="#ff7a2f"/></linearGradient>
+<linearGradient id="f2" gradientUnits="userSpaceOnUse" x1="330" y1="530" x2="770" y2="310"><stop stop-color="#e2501c"/><stop offset="1" stop-color="#ffab66"/></linearGradient>
+<linearGradient id="f3" gradientUnits="userSpaceOnUse" x1="350" y1="610" x2="690" y2="450"><stop stop-color="#a72145"/><stop offset="1" stop-color="#f25a1d"/></linearGradient>
+<linearGradient id="f4" gradientUnits="userSpaceOnUse" x1="360" y1="670" x2="610" y2="570"><stop stop-color="#f74c00"/><stop offset="1" stop-color="#ffc48a"/></linearGradient>
+<linearGradient id="root" gradientUnits="userSpaceOnUse" x1="0" y1="330" x2="0" y2="670"><stop stop-color="#8f1d2c"/><stop offset="1" stop-color="#4d0f1a"/></linearGradient>
+</defs>
+<path fill="url(#f1)" d="M250 330 830 90 690 292 322 442Z"/>
+<path fill="url(#f2)" d="M330 460 692 312 782 318 634 438 342 536Z"/>
+<path fill="url(#f3)" d="M346 552 634 456 702 464 574 552 356 616Z"/>
+<path fill="url(#f4)" d="M360 632 572 570 622 580 522 644 368 672Z"/>
+<path fill="url(#root)" d="M250 330 322 442 368 672 262 630 196 470Z"/>
+</svg>

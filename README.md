@@ -1,0 +1,172 @@
+<p align="center">
+  <img src="assets/logo.svg" width="220" alt="deskwing">
+</p>
+
+<p align="center">
+  <b>A cross-platform Rust toolkit for native desktop events, screen capture, and system information.</b>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Joseluk/deskwing/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Joseluk/deskwing/ci.yml?branch=main&style=flat-square&label=ci"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-f25a1d?style=flat-square"></a>
+</p>
+
+deskwing gives a program what it usually needs from the desktop it runs on: the keys and
+shortcuts the user presses, changes of the clipboard and of the active window, the open windows,
+screenshots, the running processes and a description of the machine.
+
+It does this with calls to the operating system, inside the calling process. It starts no
+helper program, runs no shell, parses no command output, and does not poll where the system can
+notify instead.
+
+It began as a replacement for the npm packages that desktop applications built on Electron
+combine for this: keyspy, electron-clipboard-watcher, get-windows, systeminformation,
+screenshot-desktop and jimp. It is a Rust crate, and it comes with a [Node.js addon](node/) for
+those applications.
+
+> [!WARNING]
+> deskwing is at an early stage. Windows is tested on real machines. macOS and Linux (X11) build
+> and pass their tests in CI, but have had little testing on real desktops.
+
+## Modules
+
+```rust
+use deskwing::{capture, events, input, system, windows};
+```
+
+| Module | What it does |
+| --- | --- |
+| [`input`](src/input/) | Listens for keys and shortcuts anywhere on the desktop. It only observes: it cannot block, change or delay a key. |
+| [`events`](src/events/) | Reports when the clipboard or the active window changes, when it happens. |
+| [`windows`](src/windows/) | Lists the open windows and the one in front, with the process that owns each. |
+| [`capture`](src/capture/) | Takes a screenshot of every monitor, and scales, joins and encodes them as JPEG or PNG. |
+| [`system`](src/system/) | Lists the processes and describes the memory, processor, system, disks and machine. |
+
+Each module is a Cargo feature of the same name. All are on by default.
+
+## Getting started
+
+deskwing is not on crates.io yet. Until it is, add it from this repository:
+
+```sh
+cargo add deskwing --git https://github.com/Joseluk/deskwing
+```
+
+```rust
+use deskwing::{capture, events, input, system, windows};
+
+fn main() -> deskwing::Result<()> {
+    // Which window is the user looking at?
+    if let Some(window) = windows::active()? {
+        println!("{} ({})", window.title, window.process_name);
+    }
+
+    // One JPEG of every screen, side by side.
+    let frames = capture::capture_all()?;
+    let jpeg = capture::stitch(&frames)?.fit_width(1920)?.encode_jpeg(85)?;
+    std::fs::write("desktop.jpg", jpeg).unwrap();
+
+    // Hear about a paste shortcut and about clipboard changes. Nothing polls.
+    let paste: input::Shortcut = "CmdOrCtrl+V".parse()?;
+    let _keys = input::on_shortcut([paste], |shortcut, _| println!("{shortcut}"))?;
+    let _desktop = events::listen(events::Options::default(), |event| println!("{event:?}"))?;
+
+    println!("{} processes", system::processes()?.len());
+    std::thread::sleep(std::time::Duration::from_secs(30));
+    Ok(())
+}
+```
+
+The [examples](examples/) run as they are:
+
+```sh
+cargo run --example overview                         # the machine, its monitors and its windows
+cargo run --release --example screenshot -- out.jpg  # the whole desktop in one JPEG
+cargo run --example watch -- 30                      # shortcuts, clipboard and windows for 30 s
+```
+
+### From Node.js and Electron
+
+The addon in [`node/`](node/) has the same five modules. It is not on npm yet, so build it:
+
+```sh
+git clone https://github.com/Joseluk/deskwing && cd deskwing/node
+npm install && npm run build && npm test
+```
+
+```js
+const { capture, events, input, system, windows } = require('./deskwing/node')
+
+const keys = input.onShortcut(['CmdOrCtrl+V', 'Meta+Shift+S'], (shortcut) => console.log(shortcut))
+const desktop = events.listen({}, (event) => console.log(event.type, event.window?.title))
+
+const jpeg = await capture.desktop({ maxWidth: 1920, quality: 85 }) // a Buffer, off the main thread
+console.log(windows.active()?.processName, system.processes().length)
+```
+
+Only the shortcuts that you ask for reach JavaScript. The other keys stay in the listener
+thread.
+
+## Platforms
+
+| | Windows | macOS | Linux (X11) |
+| --- | --- | --- | --- |
+| `input` | Low-level keyboard hook | Listen-only event tap | XInput 2 raw events |
+| `events`, clipboard | Clipboard format listener | Change counter, read 4 times a second | XFIXES |
+| `events`, active window | WinEvent hooks | Checked 4 times a second | Properties of the root window |
+| `windows` | Win32 | Core Graphics window list | EWMH properties |
+| `capture` | GDI | [xcap](https://github.com/nashaofu/xcap) | Image of the root window |
+| `system` | [sysinfo](https://github.com/GuillaumeGomez/sysinfo), registry | sysinfo, `sysctl` | sysinfo, DMI |
+
+- **macOS** asks the user for permissions: Input Monitoring for `input`, and Screen Recording for
+  `capture` and for the titles of other applications' windows.
+- **Wayland** does not let an application see other applications' windows or keys. On a Wayland
+  session those calls return `Error::Unsupported`.
+
+## Benchmarks
+
+Each task below was done with the npm package that is usually used for it, and with deskwing's
+Node.js addon. The times are the best of several runs.
+
+| Task | npm package | Time | deskwing | |
+| --- | --- | ---: | ---: | ---: |
+| List the processes | systeminformation | 1207 ms | 16.6 ms | 73x |
+| Read the system, memory and processor | systeminformation | 3088 ms | 0.14 ms | over 1000x |
+| Tell whether this is a virtual machine | systeminformation | 1122 ms | 0.02 ms | over 1000x |
+| Get the active window | get-windows | 1.81 ms | 0.02 ms | 111x |
+| List the open windows | get-windows | 10.3 ms | 0.32 ms | 32x |
+| Join 3 monitors into one JPEG | jimp | 1410 ms | 162 ms | 8.7x |
+
+Windows 11, AMD Ryzen 7 9800X3D, Node 22, three monitors, about 450 processes. Read the table
+with these in mind:
+
+- On Windows, systeminformation runs PowerShell for each of its rows. Starting PowerShell took
+  1.5 to 2 seconds on this machine, which is slower than usual, and that is most of its time.
+- The machine was busy with other work during the runs, which slows both sides.
+- In the last row, jimp starts from screenshots that already exist. deskwing's time includes
+  taking the three screenshots. jimp runs on the main thread; deskwing runs on another one.
+
+A clipboard watcher that polls costs something even when nothing changes.
+electron-clipboard-watcher reads the clipboard on every poll, and while it holds an image, it
+encodes that image twice to compare it. With a 2560 by 1440 image on the clipboard, one poll
+took 183 ms of Electron's main process. At ten polls a second, the main process cannot keep up.
+deskwing waits for the system to say that the clipboard changed, and does no work until then.
+
+[`bench/`](bench/) has the scripts. Run them on your own machine before you rely on these
+numbers.
+
+## Responsible use
+
+deskwing can see what the user types, copies and has on screen. Tell the people who use your
+application what it observes and why, and ask the operating system for no more than you need.
+
+## Contributing
+
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to
+build, test and check all three platforms from one machine. Please report security problems
+[privately](SECURITY.md).
+
+## License
+
+[MIT](LICENSE). deskwing builds on the work of keyspy, get-windows and others; see the
+[third-party notices](THIRD-PARTY-NOTICES.md).
