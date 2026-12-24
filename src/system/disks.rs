@@ -437,10 +437,8 @@ mod tests {
             assert!(!disks.is_empty());
         }
         for disk in &disks {
-            assert!(
-                disk.model.is_some() || cfg!(target_os = "linux"),
-                "{disk:?}"
-            );
+            // The disk of a virtual machine may have no name, except on Windows.
+            assert!(disk.model.is_some() || cfg!(not(windows)), "{disk:?}");
             assert!(disk.size > 0 || disk.removable, "{disk:?}");
         }
     }
