@@ -9,6 +9,8 @@ function describe(w) {
         app: String(w.resourceClass),
         x: Math.round(at.x), y: Math.round(at.y),
         width: Math.round(at.width), height: Math.round(at.height),
+        // From Plasma 6.6 on, the user can leave a window out of screenshots.
+        hides: w.excludeFromCapture === true,
     };
 }
 
@@ -22,12 +24,15 @@ function report() {
     const answer = {
         active: front && !front.desktopWindow && !front.dock ? describe(front) : null,
         open: [],
+        hidden: [],
     };
     if (!LISTEN) {
         // From the bottom of the stack to the top.
         const all = Array.from(workspace.stackingOrder
             || (workspace.windowList ? workspace.windowList() : workspace.clientList()));
         answer.open = all.filter(isOpen).reverse().map(describe);
+        answer.hidden = all.filter((w) => w.excludeFromCapture === true && !w.minimized)
+            .reverse().map(describe);
     }
     callDBus("%BUS%", "/deskwing", "io.github.deskwing", "Report", JSON.stringify(answer));
 }

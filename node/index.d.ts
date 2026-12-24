@@ -247,6 +247,14 @@ export declare namespace windows {
    * accessibility of the desktop is off, when browsers, Electron and Qt applications are missing.
    */
   export function hasPermission(): boolean
+  /**
+   * Returns the windows on the screen that a screenshot does not show, because they ask the system
+   * to leave them out. It includes windows that are not in the task switcher.
+   *
+   * Password managers and private messengers do it for good reasons, and so do programs that do
+   * not want to be noticed.
+   */
+  export function hiddenFromCapture(): Array<windows.WindowInfo>
   /** Returns the windows that the user can see and switch to, front to back. */
   export function open(): Array<windows.WindowInfo>
   /**
@@ -276,5 +284,7 @@ export declare namespace windows {
     /** The full path of the executable, or of the application bundle on macOS. */
     path?: string
     bounds: windows.Bounds
+    /** Whether the window asks the system to leave it out of screenshots and recordings. */
+    hidesFromCapture: boolean
   }
 }

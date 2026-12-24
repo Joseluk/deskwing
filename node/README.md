@@ -52,6 +52,7 @@ const each = await capture.all({ format: 'png' })
 
 // Windows, processes and the machine.
 console.log(windows.active(), windows.open().length)
+console.log(windows.hiddenFromCapture()) // on the screen, but not in a screenshot
 const scanner = new system.ProcessScanner() // cheaper than system.processes() when repeated
 console.log(scanner.scan().length, system.memory(), system.machine().isVirtual)
 console.log(system.physicalDisks().map((disk) => disk.model))

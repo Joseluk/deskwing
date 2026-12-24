@@ -288,6 +288,8 @@ pub struct WindowInfo {
     /// The full path of the executable, or of the application bundle on macOS.
     pub path: Option<String>,
     pub bounds: Bounds,
+    /// Whether the window asks the system to leave it out of screenshots and recordings.
+    pub hides_from_capture: bool,
 }
 
 impl From<deskwing::windows::Window> for WindowInfo {
@@ -305,6 +307,7 @@ impl From<deskwing::windows::Window> for WindowInfo {
                 width: window.bounds.width,
                 height: window.bounds.height,
             },
+            hides_from_capture: window.hides_from_capture,
         }
     }
 }
@@ -340,6 +343,17 @@ pub fn active() -> Result<Option<WindowInfo>> {
 #[napi(namespace = "windows")]
 pub fn open() -> Result<Vec<WindowInfo>> {
     let windows = deskwing::windows::open().map_err(to_js_error)?;
+    Ok(windows.into_iter().map(Into::into).collect())
+}
+
+/// Returns the windows on the screen that a screenshot does not show, because they ask the system
+/// to leave them out. It includes windows that are not in the task switcher.
+///
+/// Password managers and private messengers do it for good reasons, and so do programs that do
+/// not want to be noticed.
+#[napi(namespace = "windows")]
+pub fn hidden_from_capture() -> Result<Vec<WindowInfo>> {
+    let windows = deskwing::windows::hidden_from_capture().map_err(to_js_error)?;
     Ok(windows.into_iter().map(Into::into).collect())
 }
 
