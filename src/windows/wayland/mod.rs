@@ -65,6 +65,17 @@ pub fn open() -> Result<Vec<Window>> {
     }
 }
 
+pub fn hidden_from_capture() -> Result<Vec<Window>> {
+    match Desktop::of_session() {
+        Desktop::Kwin => kwin::hidden_from_capture(),
+        // These have no windows like that.
+        Desktop::Sway | Desktop::Accessibility => Ok(Vec::new()),
+        Desktop::Hyprland | Desktop::Toplevels => Err(Error::Unsupported(
+            "this compositor does not tell which windows it leaves out of screenshots",
+        )),
+    }
+}
+
 pub fn has_permission() -> bool {
     match Desktop::of_session() {
         Desktop::Accessibility => accessibility::is_enabled(),
@@ -108,6 +119,7 @@ fn window(id: u64, title: String, pid: u32, app_name: Option<String>) -> Window 
         app_name,
         path,
         bounds: super::Bounds::default(),
+        hides_from_capture: false,
     }
 }
 

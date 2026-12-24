@@ -16,9 +16,9 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumChildWindows, EnumWindows, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetForegroundWindow,
-    GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-    GetWindowThreadProcessId, IsWindowVisible, WS_CAPTION, WS_CHILD, WS_EX_APPWINDOW,
-    WS_EX_TOOLWINDOW, WS_POPUP,
+    GetWindow, GetWindowDisplayAffinity, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW,
+    GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, WDA_NONE, WS_CAPTION, WS_CHILD,
+    WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows_sys::core::BOOL;
 
@@ -35,54 +35,77 @@ pub fn active() -> Result<Option<Window>> {
 }
 
 pub fn open() -> Result<Vec<Window>> {
-    let mut handles: Vec<HWND> = Vec::new();
-    // SAFETY: `collect` only uses `lparam` as the vector it points to, during this call.
-    unsafe { EnumWindows(Some(collect), (&raw mut handles) as LPARAM) };
-    Ok(handles
+    Ok(all()
         .into_iter()
         .filter(|&hwnd| is_open(hwnd))
         .filter_map(describe)
         .collect())
 }
 
+pub fn hidden_from_capture() -> Result<Vec<Window>> {
+    Ok(all()
+        .into_iter()
+        .filter(|&hwnd| hides_from_capture(hwnd) && is_on_screen(hwnd))
+        .filter_map(describe)
+        .filter(|window| window.bounds.width > 0 && window.bounds.height > 0)
+        .collect())
+}
+
+/// Every window of the desktop, front to back.
+fn all() -> Vec<HWND> {
+    let mut handles: Vec<HWND> = Vec::new();
+    // SAFETY: `collect` only uses `lparam` as the vector it points to, during this call.
+    unsafe { EnumWindows(Some(collect), (&raw mut handles) as LPARAM) };
+    handles
+}
+
 unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    // SAFETY: `lparam` is the vector that `open` passed.
+    // SAFETY: `lparam` is the vector that `all` passed.
     let handles = unsafe { &mut *(lparam as *mut Vec<HWND>) };
     handles.push(hwnd);
     1
 }
 
-/// Whether the user can see the window and switch to it.
-fn is_open(hwnd: HWND) -> bool {
-    // SAFETY: every call accepts any window handle and fails cleanly on a stale one.
+/// Whether the window asks the system to leave it out of screenshots.
+fn hides_from_capture(hwnd: HWND) -> bool {
+    let mut affinity = WDA_NONE;
+    // SAFETY: `affinity` is a valid place to write. A stale handle leaves it as it is.
+    unsafe { GetWindowDisplayAffinity(hwnd, &mut affinity) };
+    affinity != WDA_NONE
+}
+
+/// Whether the system draws the window. Windows keeps those of suspended store applications and
+/// of other virtual desktops "cloaked": they exist and are visible, but are not drawn.
+fn is_on_screen(hwnd: HWND) -> bool {
+    let mut cloaked = 0u32;
+    // SAFETY: every call accepts any window handle and fails cleanly on a stale one, and
+    // `cloaked` has the size given.
     unsafe {
-        if IsWindowVisible(hwnd) == 0 {
-            return false;
-        }
-        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
-        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-        let owned = !GetWindow(hwnd, GW_OWNER).is_null();
-
-        let has_frame = style & WS_CAPTION == WS_CAPTION || style & WS_POPUP != 0;
-        let in_task_switcher = !owned || ex_style & WS_EX_APPWINDOW != 0;
-        if ex_style & WS_EX_TOOLWINDOW != 0
-            || style & WS_CHILD != 0
-            || !has_frame
-            || !in_task_switcher
-        {
-            return false;
-        }
-
-        // Windows keeps the windows of suspended store applications and of other virtual
-        // desktops "cloaked": they exist and are visible, but are not drawn.
-        let mut cloaked = 0u32;
         DwmGetWindowAttribute(
             hwnd,
             DWMWA_CLOAKED as u32,
             (&raw mut cloaked).cast(),
             size_of::<u32>() as u32,
         );
-        cloaked == 0
+        IsWindowVisible(hwnd) != 0 && cloaked == 0
+    }
+}
+
+/// Whether the user can see the window and switch to it.
+fn is_open(hwnd: HWND) -> bool {
+    // SAFETY: every call accepts any window handle and fails cleanly on a stale one.
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+        let owned = !GetWindow(hwnd, GW_OWNER).is_null();
+
+        let has_frame = style & WS_CAPTION == WS_CAPTION || style & WS_POPUP != 0;
+        let in_task_switcher = !owned || ex_style & WS_EX_APPWINDOW != 0;
+        ex_style & WS_EX_TOOLWINDOW == 0
+            && style & WS_CHILD == 0
+            && has_frame
+            && in_task_switcher
+            && is_on_screen(hwnd)
     }
 }
 
@@ -117,6 +140,7 @@ pub(crate) fn describe(hwnd: HWND) -> Option<Window> {
         app_name: path.as_deref().and_then(app_name),
         path,
         bounds: bounds(hwnd),
+        hides_from_capture: hides_from_capture(hwnd),
     })
 }
 
@@ -293,6 +317,62 @@ fn hosted_process(hwnd: HWND, host_pid: u32) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_windows_that_hide_from_capture() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE,
+            WDA_MONITOR, WS_EX_NOACTIVATE, WS_VISIBLE,
+        };
+
+        // Like an overlay that does not want to be noticed: no frame and not in the task
+        // switcher. It is far from every monitor, so that nobody sees the test.
+        let class: Vec<u16> = "Static\0".encode_utf16().collect();
+        let title: Vec<u16> = "deskwing overlay\0".encode_utf16().collect();
+        // SAFETY: the texts end in a null and are alive during the call.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                class.as_ptr(),
+                title.as_ptr(),
+                WS_POPUP | WS_VISIBLE,
+                -30_000,
+                -30_000,
+                40,
+                30,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            )
+        };
+        assert!(!hwnd.is_null());
+        let find = |windows: Vec<Window>| windows.into_iter().find(|w| w.id == hwnd as u64);
+
+        assert_eq!(find(hidden_from_capture().unwrap()), None);
+        for affinity in [WDA_EXCLUDEFROMCAPTURE, WDA_MONITOR] {
+            // SAFETY: the window belongs to this thread.
+            if unsafe { SetWindowDisplayAffinity(hwnd, affinity) } == 0 {
+                // A build machine may not draw its desktop.
+                assert!(std::env::var_os("CI").is_some());
+                eprintln!("skipped, because this desktop cannot hide windows");
+                break;
+            }
+            let found = find(hidden_from_capture().unwrap()).unwrap();
+            assert!(found.hides_from_capture);
+            assert_eq!(found.pid, std::process::id());
+            assert_eq!(found.title, "deskwing overlay");
+            assert_eq!((found.bounds.width, found.bounds.height), (40, 30));
+            assert_eq!(
+                find(open().unwrap()),
+                None,
+                "it is not in the task switcher"
+            );
+        }
+        // SAFETY: the window belongs to this thread.
+        unsafe { DestroyWindow(hwnd) };
+        assert_eq!(find(hidden_from_capture().unwrap()), None);
+    }
 
     #[test]
     fn reads_the_description_of_an_executable() {

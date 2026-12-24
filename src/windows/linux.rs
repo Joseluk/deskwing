@@ -30,6 +30,10 @@ pub(crate) mod wayland {
         Err(ANSWER)
     }
 
+    pub fn hidden_from_capture() -> Result<Vec<Window>> {
+        Err(ANSWER)
+    }
+
     pub fn has_permission() -> bool {
         false
     }
@@ -247,6 +251,7 @@ impl Desktop {
             app_name,
             path,
             bounds: self.bounds(window),
+            hides_from_capture: false,
         }
     }
 }
@@ -278,4 +283,13 @@ pub fn open() -> Result<Vec<Window>> {
         .filter(|&id| desktop.is_open(id))
         .map(|id| desktop.describe(id))
         .collect())
+}
+
+pub fn hidden_from_capture() -> Result<Vec<Window>> {
+    if is_wayland() {
+        return wayland::hidden_from_capture();
+    }
+    // X11 gives any program the pixels of every window. Fail as the others do without a server.
+    connect()?;
+    Ok(Vec::new())
 }

@@ -55,7 +55,7 @@ use deskwing::{capture, events, input, system, windows};
 | --- | --- |
 | [`input`](src/input/) | Listens for keys and shortcuts anywhere on the desktop. It only observes: it cannot block, change or delay a key. |
 | [`events`](src/events/) | Reports when the clipboard or the active window changes, when it happens. |
-| [`windows`](src/windows/) | Lists the open windows and the one in front, with the process that owns each. |
+| [`windows`](src/windows/) | Lists the open windows and the one in front, with the process that owns each. Finds the windows that [hide from screenshots](#windows-that-hide-from-screenshots). |
 | [`capture`](src/capture/) | Lists the monitors and tells which are duplicated. Takes a screenshot of each, and scales, joins and encodes them as JPEG or PNG. |
 | [`system`](src/system/) | Lists the processes and describes the memory, processor, system, physical disks, volumes and machine. |
 
@@ -139,6 +139,19 @@ thread.
   `has_permission` and a `request_permission`. Check the first before you capture: without the
   permission, macOS gives an image with only the wallpaper and your own windows, not an error.
 - **Linux with Wayland** is different on each desktop. See [below](#wayland).
+
+### Windows that hide from screenshots
+
+A program can ask the system to leave its window out of screenshots and recordings. The user sees it
+and a screenshot does not. `windows::hidden_from_capture` lists the ones on the screen, also those
+that are not in the task switcher.
+
+| Windows | macOS | KDE Plasma 6.6 | X11, GNOME and Sway | Hyprland and others |
+| --- | --- | --- | --- | --- |
+| ✅ | ✅ | ✅ The user hides them | No window can hide | Not known: `Error::Unsupported` |
+
+Password managers and private messengers hide their windows for good reasons, so finding one proves
+nothing by itself.
 
 ### Supported systems
 

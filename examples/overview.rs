@@ -56,5 +56,11 @@ fn main() -> deskwing::Result<()> {
             window.pid, window.process_name, window.title
         );
     }
+    for window in windows::hidden_from_capture().unwrap_or_default() {
+        println!(
+            "hidden    {:>6} {} - {} {:?}",
+            window.pid, window.process_name, window.title, window.bounds
+        );
+    }
     Ok(())
 }

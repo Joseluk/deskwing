@@ -126,6 +126,7 @@ fn describe(client: &Value) -> Option<Window> {
         width: number("width").max(0) as u32,
         height: number("height").max(0) as u32,
     };
+    window.hides_from_capture = client["hides"] == true;
     Some(window)
 }
 
@@ -136,6 +137,12 @@ pub fn active() -> Result<Option<Window>> {
 pub fn open() -> Result<Vec<Window>> {
     let answer = ask()?;
     let windows = answer["open"].as_array().into_iter().flatten();
+    Ok(windows.filter_map(describe).collect())
+}
+
+pub fn hidden_from_capture() -> Result<Vec<Window>> {
+    let answer = ask()?;
+    let windows = answer["hidden"].as_array().into_iter().flatten();
     Ok(windows.filter_map(describe).collect())
 }
 
@@ -167,9 +174,10 @@ mod tests {
     fn reads_what_the_script_sends() {
         let client = serde_json::json!({
             "id": "{0a1b}", "pid": 4_000_000_000u32, "title": "Notes", "app": "org.example.notes",
-            "x": 1, "y": -2, "width": 300, "height": 200
+            "x": 1, "y": -2, "width": 300, "height": 200, "hides": true
         });
         let window = describe(&client).unwrap();
+        assert!(window.hides_from_capture);
         assert_eq!(
             (window.title.as_str(), window.pid),
             ("Notes", 4_000_000_000)

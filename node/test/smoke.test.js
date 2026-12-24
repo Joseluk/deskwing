@@ -51,6 +51,7 @@ test('windows answers', { skip: headless }, () => {
   const open = windows.open()
   assert.ok(Array.isArray(open))
   for (const window of open) assert.ok(Number.isSafeInteger(window.id))
+  assert.ok(windows.hiddenFromCapture().every((window) => window.hidesFromCapture))
 })
 
 test('capture encodes the desktop', { skip: unseen }, async (t) => {

@@ -53,6 +53,10 @@ pub(crate) mod platform {
     pub fn open() -> Result<Vec<super::Window>> {
         Err(Error::Unsupported("windows on this operating system"))
     }
+
+    pub fn hidden_from_capture() -> Result<Vec<super::Window>> {
+        Err(Error::Unsupported("windows on this operating system"))
+    }
 }
 
 /// Where a window is on the desktop, in pixels.
@@ -90,6 +94,9 @@ pub struct Window {
     pub path: Option<PathBuf>,
     /// Where the window is.
     pub bounds: Bounds,
+    /// Whether the window asks the system to leave it out of screenshots and recordings. See
+    /// [`hidden_from_capture`].
+    pub hides_from_capture: bool,
 }
 
 /// Whether the system tells this program about every window.
@@ -131,6 +138,21 @@ pub fn open() -> Result<Vec<Window>> {
     platform::open()
 }
 
+/// Returns the windows on the screen that a screenshot does not show, because they ask the system
+/// to leave them out. The user sees them, and a screenshot has a black area in their place, or
+/// what is behind them.
+///
+/// Password managers and private messengers do it for good reasons, and so do programs that do
+/// not want to be noticed. Unlike [`open`], this also returns windows that are not in the task
+/// switcher, because the second kind often is not there.
+///
+/// On Linux only KDE Plasma has such windows, from version 6.6 on. It is the user who hides them
+/// there. The answer is empty on X11, Sway and GNOME, and
+/// [`Error::Unsupported`](crate::Error::Unsupported) on compositors that do not tell.
+pub fn hidden_from_capture() -> Result<Vec<Window>> {
+    platform::hidden_from_capture()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,6 +169,13 @@ mod tests {
         }
         for window in open().unwrap() {
             assert!(knows_the_process(&window), "{window:?}");
+        }
+    }
+
+    #[test]
+    fn hidden_windows_say_that_they_are() {
+        if let Ok(windows) = hidden_from_capture() {
+            assert!(windows.iter().all(|window| window.hides_from_capture));
         }
     }
 

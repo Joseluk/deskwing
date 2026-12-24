@@ -13,7 +13,7 @@ use core_graphics::geometry::CGRect;
 use core_graphics::window::{
     copy_window_info, kCGNullWindowID, kCGWindowAlpha, kCGWindowBounds, kCGWindowLayer,
     kCGWindowListExcludeDesktopElements, kCGWindowListOptionOnScreenOnly, kCGWindowName,
-    kCGWindowNumber, kCGWindowOwnerName, kCGWindowOwnerPID,
+    kCGWindowNumber, kCGWindowOwnerName, kCGWindowOwnerPID, kCGWindowSharingState,
 };
 
 use super::{Bounds, Window};
@@ -25,7 +25,7 @@ type Info = CFDictionary<CFString, CFType>;
 
 /// Windows smaller than this on either side are status bars and hover labels, not windows
 /// that the user switches to.
-const SMALLEST_SIDE: f64 = 50.0;
+const SMALLEST_SIDE: u32 = 50;
 
 /// Without this permission, the titles of other applications are missing.
 pub fn has_permission() -> bool {
@@ -45,7 +45,22 @@ pub fn open() -> Result<Vec<Window>> {
     Ok(list())
 }
 
+pub fn hidden_from_capture() -> Result<Vec<Window>> {
+    // Those of the system itself, such as the light that tells that the camera is on.
+    const OF_THE_SYSTEM: &str = "Window Server";
+    Ok(on_screen(read)
+        .into_iter()
+        .filter(|(window, _)| window.hides_from_capture && window.process_name != OF_THE_SYSTEM)
+        .map(|(window, _)| window)
+        .collect())
+}
+
 fn list() -> Vec<Window> {
+    on_screen(describe)
+}
+
+/// Passes each window on the screen to `describe`, front to back.
+fn on_screen<T>(describe: impl Fn(&Info) -> Option<T>) -> Vec<T> {
     let options = kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements;
     let Some(windows) = copy_window_info(options, kCGNullWindowID) else {
         return Vec::new();
@@ -68,11 +83,23 @@ fn text(info: &Info, key: CFStringRef) -> Option<String> {
     Some(info.find(key)?.downcast::<CFString>()?.to_string())
 }
 
-/// Reads everything deskwing reports about a window. Returns `None` for what is not a
-/// window of an application: the menu bar, the Dock, overlays and invisible helpers.
+/// Describes a window of an application. Returns `None` for what is not one: the menu bar, the
+/// Dock, overlays and small helpers.
 fn describe(info: &Info) -> Option<Window> {
+    let (window, layer) = read(info)?;
+    // Layer 0 is where the windows of applications live.
+    let is_window = layer == 0.0
+        && window.bounds.width >= SMALLEST_SIDE
+        && window.bounds.height >= SMALLEST_SIDE
+        && window.process_name != "Dock";
+    is_window.then_some(window)
+}
+
+/// Reads everything deskwing reports about anything on the screen, and the layer that it is in.
+/// Returns `None` for what cannot be seen.
+fn read(info: &Info) -> Option<(Window, f64)> {
     // SAFETY: the keys are constants of Core Graphics that live as long as the process.
-    let (layer, alpha, id, pid, owner, title, area) = unsafe {
+    let (layer, alpha, id, pid, owner, title, area, sharing) = unsafe {
         (
             number(info, kCGWindowLayer)?,
             number(info, kCGWindowAlpha)?,
@@ -82,23 +109,18 @@ fn describe(info: &Info) -> Option<Window> {
             // Without the Screen Recording permission the system leaves the title out.
             text(info, kCGWindowName),
             info.find(kCGWindowBounds)?.downcast::<CFDictionary>()?,
+            number(info, kCGWindowSharingState),
         )
     };
     let area = CGRect::from_dict_representation(&area)?;
     let owner = owner.unwrap_or_default();
 
-    // Layer 0 is where the windows of applications live.
-    if layer != 0.0
-        || alpha <= 0.0
-        || area.size.width < SMALLEST_SIDE
-        || area.size.height < SMALLEST_SIDE
-        || owner == "Dock"
-    {
+    if alpha <= 0.0 || area.size.width < 1.0 || area.size.height < 1.0 {
         return None;
     }
 
     let pid = pid as i32;
-    Some(Window {
+    let window = Window {
         id: id as u64,
         title: title.unwrap_or_default(),
         pid: pid as u32,
@@ -111,7 +133,10 @@ fn describe(info: &Info) -> Option<Window> {
             width: area.size.width.round() as u32,
             height: area.size.height.round() as u32,
         },
-    })
+        // 0 is `kCGWindowSharingNone`: no other program may read what the window shows.
+        hides_from_capture: sharing == Some(0.0),
+    };
+    Some((window, layer))
 }
 
 fn executable(pid: i32) -> Option<PathBuf> {
