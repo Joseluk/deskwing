@@ -673,16 +673,11 @@ impl Task for ImageTask {
 
     fn compute(&mut self) -> Result<Self::Output> {
         let frame = match self.target {
-            Target::Desktop => deskwing::capture::capture_all().and_then(|frames| {
-                let frames = match self.encoding.monitor_max_width {
-                    Some(width) => frames
-                        .into_iter()
-                        .map(|frame| frame.fit_width(width))
-                        .collect::<deskwing::Result<Vec<_>>>()?,
-                    None => frames,
-                };
-                deskwing::capture::stitch(&frames)
-            }),
+            Target::Desktop => match self.encoding.monitor_max_width {
+                Some(width) => deskwing::capture::capture_all_fitting(width),
+                None => deskwing::capture::capture_all(),
+            }
+            .and_then(|frames| deskwing::capture::stitch(&frames)),
             Target::Monitor(id) => deskwing::capture::monitors().and_then(|monitors| {
                 monitors
                     .get(id as usize)
@@ -710,7 +705,11 @@ impl Task for ImagesTask {
     type JsValue = Vec<Buffer>;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        deskwing::capture::capture_all()
+        let frames = match self.encoding.max_width {
+            Some(width) => deskwing::capture::capture_all_fitting(width),
+            None => deskwing::capture::capture_all(),
+        };
+        frames
             .and_then(|frames| {
                 frames
                     .into_iter()

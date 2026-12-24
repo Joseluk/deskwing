@@ -218,21 +218,22 @@ Node.js addon. The times are the best of several runs.
 
 | Task | npm package | Time | deskwing | |
 | --- | --- | ---: | ---: | ---: |
-| List the processes | systeminformation | 1207 ms | 16.6 ms | 73x |
-| Read the system, memory and processor | systeminformation | 3088 ms | 0.14 ms | over 1000x |
-| Tell whether this is a virtual machine | systeminformation | 1122 ms | 0.02 ms | over 1000x |
-| Get the active window | get-windows | 1.81 ms | 0.02 ms | 111x |
-| List the open windows | get-windows | 10.3 ms | 0.32 ms | 32x |
-| Join 3 monitors into one JPEG | jimp | 1410 ms | 162 ms | 8.7x |
+| List the processes | systeminformation | 482 ms | 8.59 ms | 56x |
+| Read the system, memory and processor | systeminformation | 2380 ms | 0.11 ms | over 1000x |
+| Tell whether this is a virtual machine | systeminformation | 1013 ms | 0.01 ms | over 1000x |
+| Get the active window | get-windows | 0.92 ms | 0.02 ms | 53x |
+| List the open windows | get-windows | 4.71 ms | 0.19 ms | 25x |
+| Join 3 monitors into one JPEG | jimp | 1191 ms | 52.8 ms | 23x |
 
-Windows 11, AMD Ryzen 7 9800X3D, Node 22, three monitors, about 450 processes. Read the table
+Windows 11, AMD Ryzen 7 9800X3D, Node 22, three monitors, about 510 processes. Read the table
 with these in mind:
 
-- On Windows, systeminformation runs PowerShell for each of its rows. Starting PowerShell took
-  1.5 to 2 seconds on this machine, which is slower than usual, and that is most of its time.
+- On Windows, systeminformation runs PowerShell for each of its rows. Starting it is most of their
+  time, and changes a lot between runs: on another day, the first row took 1207 ms here.
 - The machine was busy with other work during the runs, which slows both sides.
 - In the last row, jimp starts from screenshots that already exist. deskwing's time includes
-  taking the three screenshots. jimp runs on the main thread; deskwing runs on another one.
+  taking the three screenshots. jimp runs on the main thread. deskwing uses others: one for each
+  monitor, and up to eight to encode the JPEG. With fewer cores it takes longer.
 
 A clipboard watcher that polls costs something even when nothing changes.
 electron-clipboard-watcher reads the clipboard on every poll, and while it holds an image, it
