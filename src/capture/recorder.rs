@@ -88,10 +88,21 @@ fn mix(hash: u64, bytes: &[u8]) -> u64 {
 /// }
 /// # }
 /// ```
+///
+/// On Windows it reads the screens through the graphics card, which takes about a tenth of the time
+/// and of the processor that a screenshot takes. It starts with the second screenshot. While that
+/// does not work, as in Remote Desktop, it takes screenshots as [`capture_all`](super::capture_all)
+/// does. One process can do it only once for each monitor, so use one recorder, and expect the
+/// slower way while something else in the process captures the screen.
 #[derive(Debug)]
 pub struct Recorder {
     least_change: f64,
     last: Vec<Fingerprint>,
+    #[cfg(windows)]
+    card: super::duplication::Card,
+    /// What the graphics card showed the last time, monitor by monitor.
+    #[cfg(windows)]
+    shown: Vec<Fingerprint>,
 }
 
 impl Recorder {
@@ -106,6 +117,10 @@ impl Recorder {
         Ok(Self {
             least_change,
             last: Vec::new(),
+            #[cfg(windows)]
+            card: Default::default(),
+            #[cfg(windows)]
+            shown: Vec::new(),
         })
     }
 
@@ -128,6 +143,12 @@ impl Recorder {
         &mut self,
         finish: impl Fn(Frame) -> Result<Frame> + Sync,
     ) -> Result<Option<Vec<Frame>>> {
+        #[cfg(windows)]
+        if let Some(answer) = self.next_from_card() {
+            return answer
+                .map(|frames| parallel::each_owned(frames, finish).into_iter().collect())
+                .transpose();
+        }
         let (frames, seen): (Vec<Frame>, Vec<Fingerprint>) = capture_each(|frame| {
             let fingerprint = frame.fingerprint();
             Ok((frame, fingerprint))
@@ -141,6 +162,40 @@ impl Recorder {
             .into_iter()
             .collect::<Result<_>>()
             .map(Some)
+    }
+
+    /// Asks the graphics card. The answer is `None` when it cannot tell, and otherwise the frames
+    /// if there are any to give.
+    #[cfg(windows)]
+    fn next_from_card(&mut self) -> Option<Option<Vec<Frame>>> {
+        // To start takes longer than a screenshot, and some programs take only one.
+        if self.last.is_empty() {
+            return None;
+        }
+        let images = self.card.look(&super::monitors().ok()?)?;
+        if images.iter().all(Option::is_none) {
+            // As the last time, and that was not new enough or was given already.
+            return Some(None);
+        }
+        let new = parallel::each(&images, |image| image.as_ref().map(Frame::fingerprint));
+        self.shown = if new.iter().all(Option::is_some) {
+            new.into_iter().flatten().collect()
+        } else {
+            let before = self.shown.drain(..);
+            new.into_iter()
+                .zip(before)
+                .map(|(new, before)| new.unwrap_or(before))
+                .collect()
+        };
+        if !self.accept(self.shown.clone()) {
+            return Some(None);
+        }
+        let frames = self.card.complete(images);
+        if frames.is_none() {
+            // It ended right now. Forget that this was given, so that the usual way gives it.
+            self.last.clear();
+        }
+        frames.map(Some)
     }
 
     /// Whether `seen` is new enough. If so, it is what the next one is compared with.

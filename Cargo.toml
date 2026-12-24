@@ -27,7 +27,7 @@ members = [".", "node"]
 
 [features]
 default = ["capture", "events", "input", "system", "wayland", "windows"]
-capture = ["dep:fast_image_resize", "dep:jpeg-encoder", "dep:png"]
+capture = ["dep:fast_image_resize", "dep:jpeg-encoder", "dep:png", "dep:windows"]
 events = ["windows"]
 input = []
 system = ["dep:sysinfo"]
@@ -55,6 +55,14 @@ thiserror = "2.0.21"
 zune-jpeg = "0.5.19"
 
 [target."cfg(windows)".dependencies]
+# Direct3D has no plain functions, so windows-sys does not have it. sysinfo needs this crate too.
+windows = { version = "0.62.2", features = [
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+], optional = true }
 windows-sys = { version = "0.101.0", features = [
     "Win32_Devices_Display",
     "Win32_Foundation",
