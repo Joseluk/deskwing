@@ -93,6 +93,40 @@ impl ProcessScanner {
     }
 }
 
+/// A program that lets someone see or control this computer from another one.
+#[napi(object, namespace = "system")]
+pub struct RemoteTool {
+    /// The name of the program, such as `TeamViewer`.
+    pub name: String,
+    pub pids: Vec<u32>,
+}
+
+/// Finds the programs that let someone see or control this computer from another one.
+///
+/// A program that is found is running, and no more than that: many of them always run once they are
+/// installed, also when nobody is connected. One that was given another name is missed.
+#[napi(namespace = "system")]
+pub fn remote_tools() -> Result<Vec<RemoteTool>> {
+    let tools = deskwing::system::remote_tools().map_err(to_js_error)?;
+    Ok(tools
+        .into_iter()
+        .map(|tool| RemoteTool {
+            name: tool.name.to_owned(),
+            pids: tool.pids,
+        })
+        .collect())
+}
+
+/// Whether this session is shown on another computer, as with Remote Desktop. `null` when the
+/// system does not tell, as on macOS.
+///
+/// Programs with a way of their own, such as TeamViewer, share a local session. For those, see
+/// `remoteTools()`.
+#[napi(namespace = "system")]
+pub fn is_remote_session() -> Option<bool> {
+    deskwing::system::is_remote_session()
+}
+
 /// Physical memory, in bytes.
 #[napi(object, namespace = "system")]
 pub struct Memory {

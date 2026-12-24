@@ -184,6 +184,14 @@ export declare namespace system {
   }
   /** Lists the mounted volumes. */
   export function disks(): Array<system.Disk>
+  /**
+   * Whether this session is shown on another computer, as with Remote Desktop. `null` when the
+   * system does not tell, as on macOS.
+   *
+   * Programs with a way of their own, such as TeamViewer, share a local session. For those, see
+   * `remoteTools()`.
+   */
+  export function isRemoteSession(): boolean | null
   /** Describes the machine and tells whether it looks like a virtual one. */
   export function machine(): system.Machine
   /** The computer, and whether it is a virtual machine. */
@@ -248,6 +256,19 @@ export declare namespace system {
     /** Whether it runs as the same user as this program. */
     sameUser: boolean
   }
+  /** A program that lets someone see or control this computer from another one. */
+  export interface RemoteTool {
+    /** The name of the program, such as `TeamViewer`. */
+    name: string
+    pids: Array<number>
+  }
+  /**
+   * Finds the programs that let someone see or control this computer from another one.
+   *
+   * A program that is found is running, and no more than that: many of them always run once they are
+   * installed, also when nobody is connected. One that was given another name is missed.
+   */
+  export function remoteTools(): Array<system.RemoteTool>
 }
 
 export declare namespace windows {

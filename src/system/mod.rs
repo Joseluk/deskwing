@@ -15,6 +15,7 @@
 
 mod disks;
 mod machine;
+mod remote;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -26,6 +27,7 @@ use sysinfo::{
 
 pub use disks::{PhysicalDisk, physical_disks};
 pub use machine::{Machine, machine};
+pub use remote::{RemoteTool, is_remote_session, remote_tools, remote_tools_among};
 
 use crate::{Error, Result};
 
