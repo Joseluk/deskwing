@@ -24,6 +24,9 @@
 //!   everything, so [`capture_all`] is faster than capturing monitor by monitor. Positions are in
 //!   the units of the desktop, which are larger than a pixel on a scaled monitor.
 
+mod jpeg;
+mod parallel;
+
 use fast_image_resize as fir;
 
 use crate::{Error, Result};
@@ -165,11 +168,30 @@ pub fn request_permission() -> bool {
 
 /// Takes a screenshot of every monitor, in the order of [`monitors`].
 pub fn capture_all() -> Result<Vec<Frame>> {
+    capture_each(Ok)
+}
+
+/// Takes a screenshot of every monitor, each scaled down so that it is at most `max_width` wide.
+///
+/// It gives the same as [`Frame::fit_width`] on each frame of [`capture_all`], sooner, because
+/// each monitor has a thread of its own for both things.
+pub fn capture_all_fitting(max_width: u32) -> Result<Vec<Frame>> {
+    capture_each(|frame| frame.fit_width(max_width))
+}
+
+/// Takes a screenshot of every monitor and does `finish` with it, all at the same time.
+fn capture_each(finish: impl Fn(Frame) -> Result<Frame> + Sync) -> Result<Vec<Frame>> {
     let monitors = monitors()?;
+    // On some desktops of Linux one screenshot has every monitor.
     #[cfg(target_os = "linux")]
-    return platform::capture_all(&monitors);
+    return platform::capture_all(&monitors)?
+        .into_iter()
+        .map(finish)
+        .collect();
     #[cfg(not(target_os = "linux"))]
-    monitors.iter().map(Monitor::capture).collect()
+    parallel::each(&monitors, |monitor| monitor.capture().and_then(&finish))
+        .into_iter()
+        .collect()
 }
 
 /// An image in memory: rows of pixels, top to bottom, four bytes per pixel (red, green, blue
@@ -256,20 +278,10 @@ impl Frame {
         self.resize(max_width, (height as u32).max(1))
     }
 
-    /// Encodes the frame as a JPEG. `quality` goes from 1 (smallest) to 100 (best).
+    /// Encodes the frame as a JPEG. `quality` goes from 1 (smallest) to 100 (best). A large frame
+    /// is encoded on up to eight threads.
     pub fn encode_jpeg(&self, quality: u8) -> Result<Vec<u8>> {
-        let (Ok(width), Ok(height)) = (u16::try_from(self.width), u16::try_from(self.height))
-        else {
-            return Err(Error::Invalid(format!(
-                "a JPEG holds at most 65535 pixels per side, and the frame is {}x{}",
-                self.width, self.height
-            )));
-        };
-        let mut bytes = Vec::with_capacity(self.data.len() / 8);
-        jpeg_encoder::Encoder::new(&mut bytes, quality.clamp(1, 100))
-            .encode(&self.data, width, height, jpeg_encoder::ColorType::Rgba)
-            .map_err(Error::other)?;
-        Ok(bytes)
+        jpeg::encode(self, quality.clamp(1, 100))
     }
 
     /// Encodes the frame as a PNG, favoring speed over size.

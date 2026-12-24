@@ -32,7 +32,8 @@ export declare namespace capture {
     quality?: number
   }
   /**
-   * Whether the system lets this program see the screen. Only macOS asks the user for it.
+   * Whether the system lets this program see the screen without asking the user. macOS asks, and
+   * so do GNOME and KDE Plasma in a Wayland session.
    *
    * Without the permission, macOS gives screenshots with only the wallpaper and this program's
    * own windows, and leaves out the titles of other applications' windows.
@@ -57,10 +58,12 @@ export declare namespace capture {
   /** Lists the monitors, left to right and then top to bottom. */
   export function monitors(): Array<capture.MonitorInfo>
   /**
-   * Asks the user for the permission to see the screen, and returns whether it is granted.
-   * macOS shows its question once.
+   * Asks the user for the permission to see the screen, and resolves to whether it is granted.
+   *
+   * macOS shows its question once. In a Wayland session on GNOME or KDE Plasma this waits until
+   * the user answers. A user who refuses is not asked again.
    */
-  export function requestPermission(): boolean
+  export function requestPermission(): Promise<boolean>
 }
 
 export declare namespace events {
@@ -88,7 +91,10 @@ export declare namespace events {
 }
 
 export declare namespace input {
-  /** Whether the system lets this program listen to the keyboard. Only macOS asks the user for it. */
+  /**
+   * Whether the system lets this program listen to the keyboard. On macOS it depends on the user,
+   * and in a Wayland session on being a member of the group `input`.
+   */
   export function hasPermission(): boolean
   /** A key going down or up. */
   export interface KeyEvent {
@@ -235,8 +241,23 @@ export declare namespace windows {
     width: number
     height: number
   }
+  /**
+   * Whether the system tells this program about every window. It is `false` on macOS without the
+   * Screen Recording permission, when titles are missing, and on GNOME with Wayland while the
+   * accessibility of the desktop is off, when browsers, Electron and Qt applications are missing.
+   */
+  export function hasPermission(): boolean
   /** Returns the windows that the user can see and switch to, front to back. */
   export function open(): Array<windows.WindowInfo>
+  /**
+   * Gets this program to see every window, and returns whether it does now.
+   *
+   * macOS asks the user. GNOME does not ask: this switches on the accessibility of the desktop, a
+   * setting of the user that stays on and that lets every program of the session read what the
+   * others show. Tell the user before you call it. Browsers based on Chromium notice when they
+   * start again.
+   */
+  export function requestPermission(): boolean
   /** A window and the process that owns it. */
   export interface WindowInfo {
     id: number
