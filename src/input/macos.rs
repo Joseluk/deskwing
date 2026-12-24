@@ -43,6 +43,15 @@ pub fn request_permission() -> bool {
 }
 
 pub fn run(handler: Handler, ready: Ready) {
+    const DENIED: Error = Error::PermissionDenied(
+        "macOS did not allow listening to the keyboard; grant Input Monitoring or Accessibility",
+    );
+    // Without the permission macOS gives an event tap too, but one that never hears a key.
+    if !has_permission() {
+        let _ = ready.send(Err(DENIED));
+        return;
+    }
+
     let handler = RefCell::new(handler);
     let run_loop = CFRunLoop::get_current();
     let stopped = Arc::new(AtomicBool::new(false));
@@ -100,9 +109,7 @@ pub fn run(handler: Handler, ready: Ready) {
     );
 
     if tap.is_err() {
-        let _ = ready_on_failure.send(Err(Error::PermissionDenied(
-            "macOS did not allow listening to the keyboard; grant Input Monitoring",
-        )));
+        let _ = ready_on_failure.send(Err(DENIED));
     }
 }
 

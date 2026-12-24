@@ -10,7 +10,8 @@ pub struct Machine {
     /// The hypervisor that the processor reports, such as `VMware`, `KVM` or `Hyper-V`.
     ///
     /// Windows runs on top of Hyper-V on physical machines too when virtualization-based
-    /// security is on, so `Hyper-V` alone does not mean that this is a virtual machine.
+    /// security is on, so `Hyper-V` alone does not mean that this is a virtual machine:
+    /// see [`is_virtual`](Self::is_virtual).
     pub hypervisor: Option<String>,
     /// Whether this looks like a virtual machine.
     pub is_virtual: bool,
@@ -19,7 +20,8 @@ pub struct Machine {
 /// Describes the machine and tells whether it looks like a virtual one.
 ///
 /// The answer comes from the firmware's own description of the machine and from the
-/// hypervisor signature of the processor. A virtual machine that hides both is not detected.
+/// hypervisor signature of the processor. Under Hyper-V, the processor also tells the
+/// physical machine from its guests. A virtual machine that hides all of it is not detected.
 pub fn machine() -> Result<Machine> {
     let (manufacturer, model) = firmware_identity();
     let hypervisor = cpu_hypervisor();
@@ -30,7 +32,10 @@ pub fn machine() -> Result<Machine> {
         .any(|text| names_a_virtual_machine(text));
     let is_virtual = described_as_virtual
         || system_says_virtual()
-        || hypervisor.as_deref().is_some_and(|name| name != HYPER_V);
+        || match hypervisor.as_deref() {
+            Some(HYPER_V) => is_hyper_v_guest(),
+            name => name.is_some(),
+        };
 
     Ok(Machine {
         manufacturer,
@@ -115,9 +120,34 @@ fn cpu_hypervisor() -> Option<String> {
     Some(name.to_owned())
 }
 
+/// Whether the system is a guest of Hyper-V, and not the one that manages it.
+///
+/// A Windows with virtualization-based security, or with Hyper-V, is itself a partition of
+/// the hypervisor. It is the only one that may create others and manage the processors.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+fn is_hyper_v_guest() -> bool {
+    #[cfg(target_arch = "x86")]
+    use std::arch::x86::__cpuid;
+    #[cfg(target_arch = "x86_64")]
+    use std::arch::x86_64::__cpuid;
+
+    /// Leaf with the privileges of the partition. EBX has the high half.
+    const PRIVILEGES: u32 = 0x4000_0003;
+    const CREATE_PARTITIONS: u32 = 1;
+    const CPU_MANAGEMENT: u32 = 1 << 12;
+
+    __cpuid(0x4000_0000).eax >= PRIVILEGES
+        && __cpuid(PRIVILEGES).ebx & (CREATE_PARTITIONS | CPU_MANAGEMENT) == 0
+}
+
 #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
 fn cpu_hypervisor() -> Option<String> {
     None
+}
+
+#[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+fn is_hyper_v_guest() -> bool {
+    false
 }
 
 #[cfg(windows)]
@@ -254,6 +284,10 @@ mod tests {
             .as_deref()
             .is_some_and(|name| name != HYPER_V)
         {
+            assert!(machine.is_virtual);
+        }
+        // A Linux under Hyper-V, such as WSL or a server of Azure, is a guest.
+        if cfg!(target_os = "linux") && machine.hypervisor.as_deref() == Some(HYPER_V) {
             assert!(machine.is_virtual);
         }
     }

@@ -145,7 +145,9 @@ fn join_mirrors(listed: Vec<Monitor>) -> Vec<Monitor> {
 /// so do GNOME and KDE Plasma in a Wayland session; elsewhere the answer is always `true`.
 ///
 /// Without the permission, macOS does not fail: it gives screenshots with only the wallpaper and
-/// this program's own windows, and leaves out the titles of other applications' windows.
+/// this program's own windows, and leaves out the titles of other applications' windows. A program
+/// that is running does not notice that the user has granted the permission: this returns `false`
+/// until the program starts again. A child process that starts after that does notice.
 pub fn has_permission() -> bool {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     return platform::has_permission();
