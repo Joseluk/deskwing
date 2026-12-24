@@ -52,12 +52,20 @@ const GNOME_SEAT: &str = r#"
 import gi, sys, time
 from gi.repository import Gio, GLib
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+def wait(what, done):
+    end = time.time() + 30
+    while not done():
+        if time.time() > end:
+            sys.exit("GNOME did not get to: " + what + " " + shell(
+                "[Main.layoutManager._startingUp, Main.overview.visible, "
+                "Main.overview.animationInProgress, Main.sessionMode.currentMode].join()"))
+        time.sleep(0.1)
 def call(service, path, interface, method, body=None):
     return bus.call_sync(service, path, interface, method, body, None, 0, 10000, None).unpack()
 remote = "org.gnome.Mutter.RemoteDesktop"
 bus_name = "org.freedesktop.DBus"
-while not call(bus_name, "/", bus_name, "NameHasOwner", GLib.Variant("(s)", (remote,)))[0]:
-    time.sleep(0.1)
+wait("offer a keyboard", lambda: call(
+    bus_name, "/", bus_name, "NameHasOwner", GLib.Variant("(s)", (remote,)))[0])
 path = call(remote, "/org/gnome/Mutter/RemoteDesktop", remote, "CreateSession")[0]
 session = remote + ".Session"
 call(remote, path, session, "Start")
@@ -66,11 +74,9 @@ for down in (True, False):
 def shell(code):
     name = "org.gnome.Shell"
     return call(name, "/org/gnome/Shell", name, "Eval", GLib.Variant("(s)", (code,)))[1]
-while shell("Main.layoutManager._startingUp") != "false":
-    time.sleep(0.1)
-while shell("Main.overview.visible") != "false":
-    shell("Main.overview.hide()")
-    time.sleep(0.1)
+wait("start", lambda: shell("Main.layoutManager._startingUp") == "false")
+wait("leave the overview", lambda: shell(
+    "Main.overview.hide(); Main.overview.visible") == "false")
 store = "org.freedesktop.impl.portal.PermissionStore"
 call(store, "/org/freedesktop/impl/portal/PermissionStore", store, "SetPermission",
      GLib.Variant("(sbssas)", ("screenshot", True, "screenshot", "", ["yes"])))
@@ -386,6 +392,7 @@ fn gnome() {
             "session",
             &format!(
                 "#!/bin/bash\n\
+                 gsettings set org.gnome.desktop.interface enable-animations false\n\
                  gnome-shell --headless --wayland --unsafe-mode \
                  --virtual-monitor 1280x720 --virtual-monitor 800x600 > \"$XDG_RUNTIME_DIR/shell\" 2>&1 &\n\
                  shell=$!\n\
