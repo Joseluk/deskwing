@@ -24,6 +24,8 @@
 //!   everything, so [`capture_all`] is faster than capturing monitor by monitor. Positions are in
 //!   the units of the desktop, which are larger than a pixel on a scaled monitor.
 
+#[cfg(windows)]
+mod duplication;
 mod jpeg;
 mod parallel;
 mod recorder;

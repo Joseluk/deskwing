@@ -131,7 +131,7 @@ thread.
 | `events`, clipboard | Clipboard format listener | Change counter, read 4 times a second | XFIXES |
 | `events`, active window | WinEvent hooks | Checked 4 times a second | Properties of the root window |
 | `windows` | Win32 | Core Graphics window list | EWMH properties |
-| `capture` | GDI | Core Graphics | Image of the root window |
+| `capture` | GDI, and desktop duplication in `Recorder` | Core Graphics | Image of the root window |
 | `system` | [sysinfo](https://github.com/GuillaumeGomez/sysinfo), registry, storage requests | sysinfo, `sysctl`, IOKit | sysinfo, DMI, sysfs |
 
 - **macOS** asks the user for permissions: Input Monitoring for `input`, and Screen Recording for
@@ -149,6 +149,18 @@ desktop has to change to count.
 It compares squares of 32 by 32 pixels, which takes 2.5 ms for the three monitors of the
 [benchmarks](#benchmarks). It remembers 8 bytes for each square, not the image. A screenshot is
 compared with the last one that it gave, so that small changes add up.
+
+On Windows it reads the screens through the graphics card, from the second screenshot on:
+
+| Each look at three monitors | A screenshot each time | `Recorder` |
+| --- | ---: | ---: |
+| Something changed | 46 ms | 8.2 ms |
+| Not enough changed | 40 ms | 3.1 ms |
+| Processor time | 32 to 38 ms | 3.9 to 11 ms |
+
+To start takes about 200 ms, once. Windows ends it in some moments, as when the resolution changes,
+and does not have it in Remote Desktop. Then the recorder takes screenshots the usual way, and tries
+again. A process can have it only once for each monitor: use one recorder.
 
 ### Windows that hide from screenshots
 
