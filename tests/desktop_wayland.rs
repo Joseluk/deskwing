@@ -502,6 +502,11 @@ fn gnome_with_the_extension() {
     let name = "gnome_with_the_extension";
     in_own_session("GNOME", "gnome-shell", name, start, || {
         let _seat = gnome_seat();
+        // GNOME loads its extensions after it has started.
+        let end = Instant::now() + SOON;
+        while !windows::has_permission() && Instant::now() < end {
+            thread::sleep(Duration::from_millis(50));
+        }
         // It tells about every window, also where it is, with the accessibility off.
         assert!(windows::has_permission());
         assert_eq!(windows::hidden_from_capture().unwrap(), []);
