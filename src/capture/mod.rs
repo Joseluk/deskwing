@@ -321,13 +321,38 @@ impl Frame {
 
     /// Encodes the frame as a PNG, favoring speed over size.
     pub fn encode_png(&self) -> Result<Vec<u8>> {
+        self.encode_png_with(png::Compression::Fast)
+    }
+
+    /// Encodes the frame as a PNG, favoring size over speed. It takes about ten times longer than
+    /// [`Frame::encode_png`], and saves about a third.
+    pub fn encode_small_png(&self) -> Result<Vec<u8>> {
+        self.encode_png_with(png::Compression::Balanced)
+    }
+
+    fn encode_png_with(&self, compression: png::Compression) -> Result<Vec<u8>> {
+        let pixels = self.data.as_chunks::<4>().0;
+        // Screenshots are opaque, and saying so in every pixel would take space.
+        let opaque = pixels.iter().all(|pixel| pixel[3] == 255);
+
         let mut bytes = Vec::with_capacity(self.data.len() / 4);
         let mut encoder = png::Encoder::new(&mut bytes, self.width, self.height);
-        encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        encoder.set_compression(png::Compression::Fast);
+        encoder.set_compression(compression);
+        encoder.set_color(match opaque {
+            true => png::ColorType::Rgb,
+            false => png::ColorType::Rgba,
+        });
         let mut writer = encoder.write_header().map_err(Error::other)?;
-        writer.write_image_data(&self.data).map_err(Error::other)?;
+        if opaque {
+            let colors: Vec<u8> = pixels
+                .iter()
+                .flat_map(|&[red, green, blue, _]| [red, green, blue])
+                .collect();
+            writer.write_image_data(&colors).map_err(Error::other)?;
+        } else {
+            writer.write_image_data(&self.data).map_err(Error::other)?;
+        }
         writer.finish().map_err(Error::other)?;
         Ok(bytes)
     }
@@ -476,6 +501,39 @@ mod tests {
         assert_eq!(&jpeg[..3], [0xFF, 0xD8, 0xFF]);
         let png = frame.encode_png().unwrap();
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn a_png_keeps_every_pixel() {
+        let decode = |bytes: Vec<u8>| {
+            let mut reader = png::Decoder::new(std::io::Cursor::new(bytes))
+                .read_info()
+                .unwrap();
+            let mut data = vec![0; reader.output_buffer_size().unwrap()];
+            let info = reader.next_frame(&mut data).unwrap();
+            data.truncate(info.buffer_size());
+            (info.color_type, data)
+        };
+        let colors: Vec<u8> = (0..30 * 20)
+            .flat_map(|i| [i as u8, (i / 7) as u8, 9])
+            .collect();
+        let with_alpha = |alpha: u8| -> Vec<u8> {
+            let pixels = colors.as_chunks::<3>().0;
+            pixels
+                .iter()
+                .flat_map(|c| [c[0], c[1], c[2], alpha])
+                .collect()
+        };
+        let opaque = Frame::from_rgba(30, 20, with_alpha(255)).unwrap();
+        for bytes in [opaque.encode_png(), opaque.encode_small_png()] {
+            assert_eq!(
+                decode(bytes.unwrap()),
+                (png::ColorType::Rgb, colors.clone())
+            );
+        }
+        let clear = Frame::from_rgba(30, 20, with_alpha(100)).unwrap();
+        let expected = (png::ColorType::Rgba, with_alpha(100));
+        assert_eq!(decode(clear.encode_small_png().unwrap()), expected);
     }
 
     #[test]

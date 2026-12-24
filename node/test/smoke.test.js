@@ -97,7 +97,7 @@ test('capture encodes the desktop', { skip: unseen }, async (t) => {
     assertPngSize(pngs[index], width, height)
 
     // Native dimensions are pixels even on a Retina display.
-    const native = await capture.monitor(monitor.id, { format: 'png' })
+    const native = await capture.monitor(monitor.id, { format: 'png', compression: 'small' })
     assertPngSize(native, monitor.width, monitor.height)
   }
 })
@@ -147,6 +147,7 @@ test('capture rejects a missing monitor', { skip: headless }, async () => {
 
 test('capture refuses a format it does not know', () => {
   assert.throws(() => capture.desktop({ format: 'gif' }), /jpeg/)
+  assert.throws(() => capture.desktop({ compression: 'none' }), /small/)
 })
 
 test('permissions can be asked about', () => {

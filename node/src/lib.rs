@@ -784,6 +784,10 @@ pub struct EncodeOptions {
     /// `jpeg` by default.
     #[napi(ts_type = "'jpeg' | 'png'")]
     pub format: Option<String>,
+    /// For PNG: `fast`, the default, or `small`, which takes about ten times longer and saves
+    /// about a third.
+    #[napi(ts_type = "'fast' | 'small'")]
+    pub compression: Option<String>,
     /// JPEG quality from 1 to 100. 85 by default.
     pub quality: Option<u32>,
 }
@@ -809,8 +813,15 @@ impl Limit {
 struct Encoding {
     limit: Option<Limit>,
     monitor_limit: Option<Limit>,
-    png: bool,
-    quality: u8,
+    format: Format,
+}
+
+#[derive(Clone, Copy)]
+enum Format {
+    /// With a quality from 1 to 100.
+    Jpeg(u8),
+    Png,
+    SmallPng,
 }
 
 impl Encoding {
@@ -819,13 +830,24 @@ impl Encoding {
             return Ok(Self {
                 limit: None,
                 monitor_limit: None,
-                png: false,
-                quality: 85,
+                format: Format::Jpeg(85),
             });
         };
-        let png = match options.format.as_deref() {
-            None | Some("jpeg") | Some("jpg") => false,
-            Some("png") => true,
+        let small = match options.compression.as_deref() {
+            None | Some("fast") => false,
+            Some("small") => true,
+            Some(other) => {
+                return Err(Error::from_reason(format!(
+                    "`{other}` is not `fast` or `small`"
+                )));
+            }
+        };
+        let format = match options.format.as_deref() {
+            None | Some("jpeg") | Some("jpg") => {
+                Format::Jpeg(options.quality.unwrap_or(85).clamp(1, 100) as u8)
+            }
+            Some("png") if small => Format::SmallPng,
+            Some("png") => Format::Png,
             Some(other) => {
                 return Err(Error::from_reason(format!(
                     "`{other}` is not `jpeg` or `png`"
@@ -835,8 +857,7 @@ impl Encoding {
         Ok(Self {
             limit: Limit::new(options.max_width, options.max_height),
             monitor_limit: Limit::new(options.monitor_max_width, options.monitor_max_height),
-            png,
-            quality: options.quality.unwrap_or(85).clamp(1, 100) as u8,
+            format,
         })
     }
 
@@ -845,10 +866,10 @@ impl Encoding {
             Some(limit) => frame.fit(limit.width, limit.height)?,
             None => frame,
         };
-        if self.png {
-            frame.encode_png()
-        } else {
-            frame.encode_jpeg(self.quality)
+        match self.format {
+            Format::Jpeg(quality) => frame.encode_jpeg(quality),
+            Format::Png => frame.encode_png(),
+            Format::SmallPng => frame.encode_small_png(),
         }
     }
 }
