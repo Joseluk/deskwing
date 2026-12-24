@@ -122,7 +122,7 @@ dependencies = [
 
 [[package]]
 name = "deskwing"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "core-foundation",
  "core-graphics",
@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "deskwing-node"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "deskwing",
  "napi",
