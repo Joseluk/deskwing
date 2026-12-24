@@ -1,5 +1,7 @@
 //! Node.js bindings for deskwing. Each Rust module becomes a namespace of the package.
 
+use std::sync::{Arc, Mutex, PoisonError};
+
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
@@ -763,4 +765,78 @@ pub fn monitor(id: u32, options: Option<EncodeOptions>) -> Result<AsyncTask<Imag
 pub fn all(options: Option<EncodeOptions>) -> Result<AsyncTask<ImagesTask>> {
     let encoding = Encoding::from_options(options)?;
     Ok(AsyncTask::new(ImagesTask { encoding }))
+}
+
+/// How a `Recorder` works.
+#[napi(object, namespace = "capture")]
+pub struct RecorderOptions {
+    /// How much of the desktop has to change to count, from 0 to 1. With 0, the default, any
+    /// pixel counts, and that includes the clock of the task bar.
+    pub least_change: Option<f64>,
+    /// How to scale and encode the screenshots, as in `desktop()`.
+    pub encode: Option<EncodeOptions>,
+}
+
+/// Takes screenshots of the whole desktop, and leaves out those that show nothing new.
+#[napi(namespace = "capture")]
+pub struct Recorder {
+    recorder: Arc<Mutex<deskwing::capture::Recorder>>,
+    encoding: Encoding,
+}
+
+#[napi(namespace = "capture")]
+impl Recorder {
+    #[napi(constructor)]
+    pub fn new(options: Option<RecorderOptions>) -> Result<Self> {
+        let (least_change, encode) = options.map_or((None, None), |options| {
+            (options.least_change, options.encode)
+        });
+        let recorder = deskwing::capture::Recorder::new(least_change.unwrap_or(0.0));
+        Ok(Self {
+            recorder: Arc::new(Mutex::new(recorder.map_err(to_js_error)?)),
+            encoding: Encoding::from_options(encode)?,
+        })
+    }
+
+    /// Captures every monitor, joined side by side in one image. Resolves to `null` if the
+    /// desktop looks like in the last image that this gave. Nothing is scaled or encoded then.
+    #[napi(ts_return_type = "Promise<Buffer | null>")]
+    pub fn next_change(&self) -> AsyncTask<RecorderTask> {
+        AsyncTask::new(RecorderTask {
+            recorder: Arc::clone(&self.recorder),
+            encoding: self.encoding,
+        })
+    }
+}
+
+/// Takes the next screenshot of a recorder away from the JavaScript thread.
+pub struct RecorderTask {
+    recorder: Arc<Mutex<deskwing::capture::Recorder>>,
+    encoding: Encoding,
+}
+
+impl Task for RecorderTask {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<Buffer>;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let frames = {
+            let mut recorder = self.recorder.lock().unwrap_or_else(PoisonError::into_inner);
+            match self.encoding.monitor_max_width {
+                Some(width) => recorder.next_change_fitting(width),
+                None => recorder.next_change(),
+            }
+        };
+        let Some(frames) = frames.map_err(to_js_error)? else {
+            return Ok(None);
+        };
+        deskwing::capture::stitch(&frames)
+            .and_then(|frame| self.encoding.encode(frame))
+            .map(Some)
+            .map_err(to_js_error)
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(Into::into))
+    }
 }

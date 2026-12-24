@@ -84,6 +84,23 @@ test('capture encodes the desktop', { skip: unseen }, async (t) => {
   }
 })
 
+test('a recorder starts with an image', { skip: unseen }, async (t) => {
+  assert.throws(() => new capture.Recorder({ leastChange: 2 }), /from 0 to 1/)
+  assert.throws(() => new capture.Recorder({ encode: { format: 'gif' } }), /jpeg/)
+  // Everything has to change, so the second one has nothing new.
+  const recorder = new capture.Recorder({ leastChange: 1, encode: { maxWidth: 320 } })
+  let first
+  try {
+    first = await recorder.nextChange()
+  } catch (error) {
+    // No screen, or no permission to look at it.
+    if (process.env.CI) return t.skip(String(error))
+    throw error
+  }
+  assert.deepEqual([...first.subarray(0, 3)], [0xff, 0xd8, 0xff])
+  assert.equal(await recorder.nextChange(), null)
+})
+
 function assertPngSize(image, width, height) {
   assert.ok(Buffer.isBuffer(image))
   assert.deepEqual([...image.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
