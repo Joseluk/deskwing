@@ -170,7 +170,7 @@ nothing by itself.
   xrdp or SSH. On macOS it only knows about SSH, and otherwise answers that it does not know.
 - `system::remote_tools` lists the programs that are running and that let someone see or control this
   computer: TeamViewer, AnyDesk, RustDesk, Chrome Remote Desktop, VNC servers and
-  [30 more](src/system/remote.rs).
+  [about 30 more](src/system/remote.rs).
 
 The second one says that a program runs, not that someone is connected: many always run once they are
 installed. It goes by the names of the processes, most of them from
