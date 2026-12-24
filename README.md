@@ -134,10 +134,13 @@ thread.
 | `capture` | GDI, and desktop duplication in `Recorder` | Core Graphics | Image of the root window |
 | `system` | [sysinfo](https://github.com/GuillaumeGomez/sysinfo), registry, storage requests | sysinfo, `sysctl`, IOKit | sysinfo, DMI, sysfs |
 
-- **macOS** asks the user for permissions: Input Monitoring for `input`, and Screen Recording for
-  `capture` and for the titles of other applications' windows. Both modules have a
+- **macOS** asks the user for permissions: Input Monitoring or Accessibility for `input`, and Screen
+  Recording for `capture` and for the titles of other applications' windows. Both modules have a
   `has_permission` and a `request_permission`. Check the first before you capture: without the
   permission, macOS gives an image with only the wallpaper and your own windows, not an error.
+  A program that is running does not find out that the user has granted a permission: it is told
+  `false`, and sees only the wallpaper, until it starts again. A child process that starts after that
+  does have the permission.
 - **Linux with Wayland** is different on each desktop. See [below](#wayland).
 
 ### Screenshots only when something changed

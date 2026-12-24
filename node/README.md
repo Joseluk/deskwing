@@ -80,6 +80,11 @@ desktop.stop()
 - On macOS, sign it with the rest of the application, and declare why the application needs
   Input Monitoring and Screen Recording.
 - Call it from the main process. The listeners call back on the main thread without blocking it.
+- On macOS, an application that is running does not find out that the user has granted a permission:
+  `hasPermission()` stays `false`, and screenshots only have the wallpaper. A process that starts
+  after that does have it. So ask the user to open the application again, or call deskwing from a
+  [`utilityProcess`](https://www.electronjs.org/docs/latest/api/utility-process), and start another
+  one while `hasPermission()` is `false`.
 - Everything answers in less than a millisecond, or on another thread, except for what lists the
   processes and `system.physicalDisks()`. With 600 processes, `system.processes()` stops JavaScript
   for some 20 ms, and `system.processesAsync()` for 1 ms. `remoteTools()` and

@@ -570,8 +570,13 @@ mod tests {
 
     #[test]
     fn starts_and_stops() {
-        // Needs a desktop session and, on macOS, a permission. Only check that it does not hang.
-        if let Ok(listener) = listen(|_| {}) {
+        // Needs a desktop session. Without one, only check that it does not hang.
+        let listener = listen(|_| {});
+        if cfg!(target_os = "macos") {
+            // A listener that cannot hear anything must not look like one that can.
+            assert_eq!(listener.is_ok(), has_permission());
+        }
+        if let Ok(listener) = listener {
             listener.stop();
         }
     }
