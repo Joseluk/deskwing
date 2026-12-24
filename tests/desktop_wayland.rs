@@ -166,13 +166,24 @@ fn in_own_session(
     command
         .env(CHILD_VARIABLE, desktop)
         .env("XDG_RUNTIME_DIR", &folder.0)
-        .env("HOME", folder.0.join("home"))
         .env("XDG_SESSION_TYPE", "wayland")
         .env("XDG_CURRENT_DESKTOP", desktop)
         .env("LIBGL_ALWAYS_SOFTWARE", "1")
         .stdin(Stdio::null())
         .stdout(log.try_clone().unwrap())
         .stderr(log);
+    // Settings of its own. Otherwise the tests would change those of whoever runs them, and those
+    // of each other.
+    let home = folder.0.join("home");
+    for (name, place) in [
+        ("XDG_CONFIG_HOME", ".config"),
+        ("XDG_DATA_HOME", ".local/share"),
+        ("XDG_STATE_HOME", ".local/state"),
+        ("XDG_CACHE_HOME", ".cache"),
+    ] {
+        command.env(name, home.join(place));
+    }
+    command.env("HOME", home);
     for name in [
         "DISPLAY",
         "WAYLAND_DISPLAY",
@@ -502,7 +513,7 @@ fn gnome_with_the_extension() {
     let name = "gnome_with_the_extension";
     in_own_session("GNOME", "gnome-shell", name, start, || {
         let _seat = gnome_seat();
-        // GNOME loads its extensions after it has started.
+        // GNOME may take a moment to load its extensions after it has started.
         let end = Instant::now() + SOON;
         while !windows::has_permission() && Instant::now() < end {
             thread::sleep(Duration::from_millis(50));
