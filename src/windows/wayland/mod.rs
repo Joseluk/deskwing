@@ -1,6 +1,7 @@
 //! Windows in a Wayland session. Each desktop has its own way to tell which are open.
 
 mod accessibility;
+mod extension;
 mod hyprland;
 mod kwin;
 mod sway;
@@ -21,6 +22,8 @@ enum Desktop {
     Kwin,
     /// Compositors with the protocol that task bars use. It does not tell the process.
     Toplevels,
+    /// GNOME with the extension of deskwing.
+    Extension,
     /// GNOME and the rest: XWayland for the applications that use X11, and the accessibility
     /// service for the others.
     Accessibility,
@@ -37,11 +40,11 @@ impl Desktop {
         if toplevels::is_available() {
             return Self::Toplevels;
         }
-        let kwin = bus::session().is_ok_and(|bus| bus::has_owner(&bus, "org.kde.KWin"));
-        if kwin {
-            return Self::Kwin;
+        match bus::session() {
+            Ok(session) if bus::has_owner(&session, "org.kde.KWin") => Self::Kwin,
+            Ok(session) if extension::is_running(&session) => Self::Extension,
+            _ => Self::Accessibility,
         }
-        Self::Accessibility
     }
 }
 
@@ -51,6 +54,7 @@ pub fn active() -> Result<Option<Window>> {
         Desktop::Hyprland => hyprland::active(),
         Desktop::Kwin => kwin::active(),
         Desktop::Toplevels => toplevels::active(),
+        Desktop::Extension => extension::active(),
         Desktop::Accessibility => accessibility::active(),
     }
 }
@@ -61,6 +65,7 @@ pub fn open() -> Result<Vec<Window>> {
         Desktop::Hyprland => hyprland::open(),
         Desktop::Kwin => kwin::open(),
         Desktop::Toplevels => toplevels::open(),
+        Desktop::Extension => extension::open(),
         Desktop::Accessibility => accessibility::open(),
     }
 }
@@ -69,7 +74,7 @@ pub fn hidden_from_capture() -> Result<Vec<Window>> {
     match Desktop::of_session() {
         Desktop::Kwin => kwin::hidden_from_capture(),
         // These have no windows like that.
-        Desktop::Sway | Desktop::Accessibility => Ok(Vec::new()),
+        Desktop::Sway | Desktop::Extension | Desktop::Accessibility => Ok(Vec::new()),
         Desktop::Hyprland | Desktop::Toplevels => Err(Error::Unsupported(
             "this compositor does not tell which windows it leaves out of screenshots",
         )),
@@ -100,6 +105,7 @@ pub(crate) fn watch(
         Desktop::Hyprland => hyprland::watch(report),
         Desktop::Kwin => kwin::watch(report),
         Desktop::Toplevels => toplevels::watch(report),
+        Desktop::Extension => extension::watch(report),
         Desktop::Accessibility => accessibility::watch(report),
     }
 }

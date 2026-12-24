@@ -237,10 +237,15 @@ After a refusal the desktop does not ask again, so explain why you need screensh
 ¹ On compositors with the protocols of [wlroots](https://gitlab.freedesktop.org/wlroots/wlroots) or
 the ones that followed them, such as Hyprland, COSMIC and labwc. Of these, only labwc was tested.<br>
 ² GNOME tells nothing about windows. Those of X11 applications come from XWayland, and those of GTK
-applications from the accessibility service. Browsers, Electron and Qt applications only show up
-while the accessibility of the desktop is on. `windows::has_permission` tells whether it is, and
-`windows::request_permission` switches it on. On GNOME the place and the size of Wayland windows are
-not known.<br>
+applications from the accessibility service. For browsers, Electron and Qt applications, one of these
+is needed:
+
+- The accessibility of the desktop. `windows::has_permission` tells whether it is on, and
+  `windows::request_permission` switches it on. The place and the size of Wayland windows are not
+  known.
+- The [extension](gnome-extension/) that comes with deskwing, if the user installs it. It tells about
+  every window, with its place and size.
+
 ³ Without the process of each window, except on Hyprland.<br>
 ⁴ Only for members of the group `input`, who can read the keyboards directly:
 `sudo usermod -aG input $USER`, and log in again. The programs of that user can then read every key,

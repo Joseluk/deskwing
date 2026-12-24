@@ -1,0 +1,8 @@
+{
+  "uuid": "deskwing@joseluk.github.io",
+  "name": "deskwing",
+  "description": "Tells the programs of your session which windows are open and which is in front, for applications built with deskwing. Any program of the session can ask, not only those.",
+  "url": "https://github.com/Joseluk/deskwing",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "version-name": "1"
+}

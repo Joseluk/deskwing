@@ -114,7 +114,8 @@ fn ask() -> Result<Value> {
         .map_err(|_| Error::Other("KWin did not answer".into()))
 }
 
-fn describe(client: &Value) -> Option<Window> {
+/// Reads a window as the script tells it. The extension of GNOME does it the same way.
+pub(super) fn describe(client: &Value) -> Option<Window> {
     let text = |name: &str| client[name].as_str().map(str::to_owned);
     let number = |name: &str| client[name].as_i64().unwrap_or(0);
     let pid = u32::try_from(number("pid")).unwrap_or(0);

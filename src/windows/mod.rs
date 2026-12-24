@@ -18,11 +18,12 @@
 //!   Screen Recording permission. Without it, `title` is empty.
 //! - **Linux**, in an X11 session, needs a window manager that follows EWMH.
 //! - **Linux**, in a Wayland session, depends on the desktop. Sway, Hyprland and KDE Plasma tell
-//!   everything. On GNOME the windows come from XWayland and from the accessibility service: see
-//!   [`has_permission`]. Windows of the second kind have no `bounds`, and those of the calling
-//!   program are missing, because an application cannot ask itself while it waits. Compositors that only have
-//!   the protocol for task bars do not tell the process, so `pid` is 0 and `process_name` is what
-//!   the application calls itself.
+//!   everything, and so does GNOME with the extension that comes with deskwing. Without it, the
+//!   windows of GNOME come from XWayland and from the accessibility service: see
+//!   [`has_permission`]. Those of the second kind have no `bounds`, and those of the calling
+//!   program are missing, because an application cannot ask itself while it waits. Compositors
+//!   that only have the protocol for task bars do not tell the process, so `pid` is 0 and
+//!   `process_name` is what the application calls itself.
 
 use std::path::PathBuf;
 
@@ -103,8 +104,8 @@ pub struct Window {
 ///
 /// The answer is `false` in two cases. On macOS, while the user has not granted the Screen
 /// Recording permission, titles are missing. On GNOME with Wayland, while the accessibility of the
-/// desktop is off, only the windows of GTK applications and of those that use X11 are there:
-/// browsers, Electron and Qt applications are missing.
+/// desktop is off and the extension of deskwing is not there, only the windows of GTK applications
+/// and of those that use X11 are: browsers, Electron and Qt applications are missing.
 pub fn has_permission() -> bool {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     return platform::has_permission();

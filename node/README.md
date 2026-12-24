@@ -92,7 +92,8 @@ what. On GNOME, which Ubuntu uses, look at two things when your application star
 - `windows.hasPermission()`. While it is `false`, browsers, Electron and Qt applications are missing
   from `windows` and from the events. `windows.requestPermission()` switches on the accessibility of
   the desktop. GNOME does not ask, so tell the user what it means. Browsers based on Chromium notice
-  when they start again.
+  when they start again. A user who installs the
+  [extension](https://github.com/Joseluk/deskwing/tree/main/gnome-extension) does not need this.
 
 Electron takes Wayland or X11 on its own. deskwing works with both.
 

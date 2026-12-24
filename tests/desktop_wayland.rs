@@ -148,7 +148,7 @@ fn in_own_session(
         return;
     }
 
-    let folder = Folder::new(desktop);
+    let folder = Folder::new(test);
     let path = |name: &str| folder.0.join(name).display().to_string();
     let run = folder.script(
         "run",
@@ -401,15 +401,30 @@ fn kde_plasma() {
     });
 }
 
-#[test]
-fn gnome() {
-    let start = |folder: &Folder, run: &Path| {
-        // The real desktop starts XWayland and tells everyone. Here the script has to do it.
-        let session = folder.script(
+const EXTENSION: &str = "deskwing@joseluk.github.io";
+
+/// Starts GNOME Shell, with the extension of deskwing or without.
+fn start_gnome(folder: &Folder, run: &Path, with_extension: bool) -> Command {
+    let mut extensions = "[]".to_owned();
+    if with_extension {
+        let place = folder
+            .0
+            .join("home/.local/share/gnome-shell/extensions")
+            .join(EXTENSION);
+        fs::create_dir_all(&place).unwrap();
+        let metadata = include_str!("../gnome-extension/deskwing@joseluk.github.io/metadata.json");
+        let script = include_str!("../gnome-extension/deskwing@joseluk.github.io/extension.js");
+        fs::write(place.join("metadata.json"), metadata).unwrap();
+        fs::write(place.join("extension.js"), script).unwrap();
+        extensions = format!("['{EXTENSION}']");
+    }
+    // The real desktop starts XWayland and tells everyone. Here the script has to do it.
+    let session = folder.script(
             "session",
             &format!(
                 "#!/bin/bash\n\
                  gsettings set org.gnome.desktop.interface enable-animations false\n\
+                 gsettings set org.gnome.shell enabled-extensions \"{extensions}\"\n\
                  gnome-shell --headless --wayland --unsafe-mode \
                  --virtual-monitor 1280x720 --virtual-monitor 800x600 > \"$XDG_RUNTIME_DIR/shell\" 2>&1 &\n\
                  shell=$!\n\
@@ -427,26 +442,36 @@ fn gnome() {
                 run.display()
             ),
         );
-        let mut command = Command::new("dbus-run-session");
-        command.arg("--").arg(session);
-        command
-    };
-    in_own_session("GNOME", "gnome-shell", "gnome", start, || {
-        use std::io::{BufRead, BufReader};
-        let mut seat = Program(
-            Command::new("python3")
-                .args(["-c", GNOME_SEAT])
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .spawn()
-                .unwrap(),
-        );
-        let mut ready = String::new();
-        BufReader::new(seat.0.stdout.take().unwrap())
-            .read_line(&mut ready)
-            .unwrap();
-        assert_eq!(ready.trim(), "ready");
+    let mut command = Command::new("dbus-run-session");
+    command.arg("--").arg(session);
+    command
+}
 
+/// Plugs a keyboard into GNOME and waits until it has started.
+fn gnome_seat() -> Program {
+    use std::io::{BufRead, BufReader};
+    let mut seat = Program(
+        Command::new("python3")
+            .args(["-c", GNOME_SEAT])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut ready = String::new();
+    BufReader::new(seat.0.stdout.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    assert_eq!(ready.trim(), "ready");
+
+    seat
+}
+
+#[test]
+fn gnome() {
+    let start = |folder: &Folder, run: &Path| start_gnome(folder, run, false);
+    in_own_session("GNOME", "gnome-shell", "gnome", start, || {
+        let _seat = gnome_seat();
         assert!(capture::has_permission());
         check_capture(&[(1280, 720), (800, 600)]);
         let monitors = capture::monitors().unwrap();
@@ -468,5 +493,18 @@ fn gnome() {
         assert!(!windows::has_permission());
         assert!(windows::request_permission());
         assert!(windows::has_permission());
+    });
+}
+
+#[test]
+fn gnome_with_the_extension() {
+    let start = |folder: &Folder, run: &Path| start_gnome(folder, run, true);
+    let name = "gnome_with_the_extension";
+    in_own_session("GNOME", "gnome-shell", name, start, || {
+        let _seat = gnome_seat();
+        // It tells about every window, also where it is, with the accessibility off.
+        assert!(windows::has_permission());
+        assert_eq!(windows::hidden_from_capture().unwrap(), []);
+        check_events(true);
     });
 }
