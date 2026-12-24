@@ -141,19 +141,32 @@ thread.
 
 ### Supported systems
 
-Compared with the npm packages that do the same work. The minimums of the others come from their
-documentation and from the binaries they ship.
+✅ works · ❌ does not work · ➖ not stated by its authors, and not checked
 
-| | Windows | macOS | Linux | Wayland |
-| --- | --- | --- | --- | --- |
-| **deskwing** | 10, x64 and arm64 | 11, x64 and arm64 | glibc 2.17, x64 and arm64 | `system` only |
-| keyspy 1.1.1 | x64 only | 10.14 | glibc 2.38, x64 only | No |
-| get-windows 9.3.0 | 7 | 10.14 | Needs `xprop` and `xwininfo` | No |
-| screenshot-desktop 1.15.4 | Needs the .NET Framework compiler | Yes | Needs ImageMagick or scrot | No |
-| systeminformation 5.33.0 | Needs PowerShell | Yes | Yes | Yes |
+| | deskwing | keyspy | get-windows | screenshot-desktop | systeminformation |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Windows 11 | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Windows 10 | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Windows 7 | ❌ | ❌ | ✅ | ➖ | ✅ |
+| Windows on arm64 | ✅ | ❌ | ➖ | ➖ | ➖ |
+| macOS 11 and later | ✅ | ✅ | ✅ | ✅ | ✅ |
+| macOS 10.14 and 10.15 | ❌ | ✅ | ✅ | ➖ | ✅ |
+| macOS 10.13 | ❌ | ❌ | ❌ | ➖ | ✅ |
+| Ubuntu 24.04 (X11) | ✅ | ✅ | ✅ ¹ | ✅ ¹ | ✅ |
+| Ubuntu 22.04, Debian 12 (X11) | ✅ | ❌ ² | ✅ ¹ | ✅ ¹ | ✅ |
+| Red Hat Enterprise Linux 8 (X11) | ✅ | ❌ ² | ✅ ¹ | ✅ ¹ | ✅ |
+| Linux on arm64 (X11) | ✅ | ❌ | ✅ ¹ | ✅ ¹ | ✅ |
+| Linux with Wayland | ❌ ³ | ❌ | ❌ | ❌ | ✅ |
 
-glibc 2.17 is from 2012, and glibc 2.38 came with Ubuntu 24.04. Node.js and Electron have minimums
-of their own, which are often higher: Electron 37 needs Windows 10 or macOS 11.
+¹ Needs other programs installed: `xprop` and `xwininfo` for get-windows, ImageMagick or scrot
+for screenshot-desktop.<br>
+² Its program needs glibc 2.38. deskwing needs 2.17.<br>
+³ Only the `system` module works.
+
+The table comes from the documentation of each package and from the binaries it ships, not from a
+test on every system. It covers keyspy 1.1.1, get-windows 9.3.0, screenshot-desktop 1.15.4 and
+systeminformation 5.33.0. Node.js and Electron have minimums of their own, which are often higher:
+Electron 37 needs Windows 10 or macOS 11.
 
 Wayland leaves it to each desktop to offer what deskwing needs. GNOME offers no protocol to list
 windows or to watch the clipboard. KDE Plasma offers one for the clipboard. Sway, Hyprland and COSMIC
