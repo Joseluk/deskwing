@@ -25,7 +25,10 @@
 //! - **macOS** has no notification for the clipboard, so its change counter is read a few
 //!   times per second, which is how every macOS application does it. The active window is
 //!   checked at the same pace.
-//! - **Linux** needs an X11 session; the clipboard needs the XFIXES extension.
+//! - **Linux**, in an X11 session, needs the XFIXES extension for the clipboard.
+//! - **Linux**, in a Wayland session, needs a compositor with a protocol for clipboard managers,
+//!   as Sway, KDE Plasma and others have, or XWayland, which GNOME has. For the active window, see
+//!   [`crate::windows`]. On GNOME, its title is checked four times per second.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -43,6 +46,8 @@ mod platform;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod platform;
+#[cfg(all(target_os = "linux", feature = "wayland"))]
+mod wayland;
 
 #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 mod platform {

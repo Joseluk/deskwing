@@ -364,7 +364,7 @@ fn windows_are_listed_and_changes_in_front_arrive() {
             (bounds.x, bounds.y, bounds.width, bounds.height),
             (10, 20, 300, 200)
         );
-        assert_eq!(windows::active().unwrap().unwrap().id, browser.into());
+        assert_eq!(windows::active().unwrap().unwrap().id, u64::from(browser));
 
         let (sender, events) = mpsc::channel();
         let options = Options {

@@ -28,7 +28,11 @@
 //! - **macOS** needs the Input Monitoring (or Accessibility) permission. Without it,
 //!   listening fails with [`Error::PermissionDenied`](crate::Error::PermissionDenied).
 //!   Letters and digits are identified by their position on a US keyboard.
-//! - **Linux** needs an X11 session with the XInput 2 extension.
+//! - **Linux**, in an X11 session, needs the XInput 2 extension.
+//! - **Linux**, in a Wayland session, reads the keyboards themselves, which only the members of
+//!   the group `input` may do. For others, listening fails with
+//!   [`Error::PermissionDenied`](crate::Error::PermissionDenied). The keys are named after the
+//!   layout of the user if the session has XWayland, and after a US keyboard if not.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -45,6 +49,8 @@ mod platform;
 #[path = "macos.rs"]
 mod platform;
 
+#[cfg(target_os = "linux")]
+mod devices;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod platform;
@@ -299,12 +305,12 @@ impl fmt::Display for Shortcut {
     }
 }
 
-/// Whether the system lets this program listen to the keyboard. Only macOS asks the user for
-/// it; elsewhere the answer is always `true`.
+/// Whether the system lets this program listen to the keyboard. On macOS it depends on the user,
+/// and in a Wayland session on being a member of the group `input`. Elsewhere it is always `true`.
 pub fn has_permission() -> bool {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     return platform::has_permission();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     true
 }
 
@@ -312,12 +318,13 @@ pub fn has_permission() -> bool {
 /// granted.
 ///
 /// macOS shows its question once. After that, only the user can change the answer, in the
-/// system settings.
+/// system settings. Elsewhere there is nobody to ask, and the answer is that of
+/// [`has_permission`].
 pub fn request_permission() -> bool {
     #[cfg(target_os = "macos")]
     return platform::request_permission();
     #[cfg(not(target_os = "macos"))]
-    true
+    has_permission()
 }
 
 /// Calls `callback` for every key that goes down or up, anywhere on the desktop.
@@ -558,7 +565,7 @@ mod tests {
 
     #[test]
     fn asking_about_the_permission_does_not_ask_the_user() {
-        assert!(has_permission() || cfg!(target_os = "macos"));
+        assert!(has_permission() || cfg!(not(windows)));
     }
 
     #[test]

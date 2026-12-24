@@ -1,5 +1,5 @@
 //! Windows through X11 and the hints that window managers publish (EWMH), read directly
-//! instead of through `xprop` and `xwininfo`.
+//! instead of through `xprop` and `xwininfo`. A Wayland session has its own ways.
 
 use std::path::PathBuf;
 
@@ -9,7 +9,45 @@ use x11rb::rust_connection::RustConnection;
 
 use super::{Bounds, Window};
 use crate::Result;
-use crate::x11::{OrOther, connect};
+use crate::x11::{OrOther, connect, is_wayland};
+
+#[cfg(feature = "wayland")]
+pub(crate) use super::wayland;
+
+/// What a session does without the `wayland` feature.
+#[cfg(not(feature = "wayland"))]
+pub(crate) mod wayland {
+    use super::Window;
+    use crate::{Error, Result};
+
+    const ANSWER: Error = Error::Unsupported("deskwing was built without support for Wayland");
+
+    pub fn active() -> Result<Option<Window>> {
+        Err(ANSWER)
+    }
+
+    pub fn open() -> Result<Vec<Window>> {
+        Err(ANSWER)
+    }
+
+    pub fn has_permission() -> bool {
+        false
+    }
+
+    pub fn request_permission() -> bool {
+        false
+    }
+}
+
+/// The name of the executable of a process, and its path.
+pub(crate) fn process(pid: u32) -> (Option<String>, Option<PathBuf>) {
+    if pid == 0 {
+        return (None, None);
+    }
+    let path = std::fs::read_link(format!("/proc/{pid}/exe")).ok();
+    let name = path.as_deref().and_then(|path| path.file_name());
+    (name.map(|name| name.to_string_lossy().into_owned()), path)
+}
 
 /// The properties and values that this module reads, by name.
 const ATOM_NAMES: [&str; 11] = [
@@ -49,7 +87,11 @@ pub(crate) struct Desktop {
 
 impl Desktop {
     pub fn connect() -> Result<Self> {
-        let (conn, screen) = connect()?;
+        Self::on(connect()?)
+    }
+
+    /// Asks an X server that is already connected.
+    pub fn on((conn, screen): (RustConnection, usize)) -> Result<Self> {
         let root = conn.setup().roots[screen].root;
 
         // Send every request before reading any reply, to pay for one round trip, not eleven.
@@ -77,12 +119,21 @@ impl Desktop {
         Ok(Self { conn, root, atoms })
     }
 
+    /// Whether the X server still answers.
+    #[cfg(all(feature = "events", feature = "wayland"))]
+    pub fn is_alive(&self) -> bool {
+        let answer = self.conn.get_input_focus();
+        answer.is_ok_and(|cookie| cookie.reply().is_ok())
+    }
+
     /// The atom of the root property that names the active window.
+    #[cfg(feature = "events")]
     pub fn active_window_atom(&self) -> Atom {
         self.atoms.active_window
     }
 
     /// Whether `atom` is one of the properties that hold a window's title.
+    #[cfg(feature = "events")]
     pub fn is_title_atom(&self, atom: Atom) -> bool {
         atom == self.atoms.name || atom == Atom::from(AtomEnum::WM_NAME)
     }
@@ -110,7 +161,7 @@ impl Desktop {
     }
 
     /// The windows that the window manager manages, front to back.
-    fn managed(&self) -> Vec<XWindow> {
+    pub fn managed(&self) -> Vec<XWindow> {
         let mut ids = self.numbers(self.root, self.atoms.client_list_stacking);
         if ids.is_empty() {
             ids = self.numbers(self.root, self.atoms.client_list);
@@ -121,7 +172,7 @@ impl Desktop {
     }
 
     /// Whether the window is one the user switches to, not a panel or the desktop itself.
-    fn is_open(&self, window: XWindow) -> bool {
+    pub fn is_open(&self, window: XWindow) -> bool {
         let types = self.numbers(window, self.atoms.window_type);
         let states = self.numbers(window, self.atoms.state);
         !types.contains(&self.atoms.type_dock)
@@ -182,14 +233,9 @@ impl Desktop {
             .first()
             .copied()
             .unwrap_or(0);
-        let path: Option<PathBuf> = (pid != 0)
-            .then(|| std::fs::read_link(format!("/proc/{pid}/exe")).ok())
-            .flatten();
         let app_name = self.class(window);
-        let process_name = path
-            .as_deref()
-            .and_then(|path| path.file_name())
-            .map(|name| name.to_string_lossy().into_owned())
+        let (process_name, path) = process(pid);
+        let process_name = process_name
             .or_else(|| app_name.clone())
             .unwrap_or_default();
 
@@ -205,12 +251,26 @@ impl Desktop {
     }
 }
 
+pub fn has_permission() -> bool {
+    !is_wayland() || wayland::has_permission()
+}
+
+pub fn request_permission() -> bool {
+    !is_wayland() || wayland::request_permission()
+}
+
 pub fn active() -> Result<Option<Window>> {
+    if is_wayland() {
+        return wayland::active();
+    }
     let desktop = Desktop::connect()?;
     Ok(desktop.active_id().map(|id| desktop.describe(id)))
 }
 
 pub fn open() -> Result<Vec<Window>> {
+    if is_wayland() {
+        return wayland::open();
+    }
     let desktop = Desktop::connect()?;
     Ok(desktop
         .managed()

@@ -1,4 +1,5 @@
-//! Raw key events from XInput 2, as in keyspy's X11KeyServer, but inside the calling process.
+//! Raw key events from XInput 2, as in keyspy's X11KeyServer, but inside the calling process. In
+//! a Wayland session they come from the keyboards.
 
 use std::io::Write;
 
@@ -10,18 +11,18 @@ use x11rb::rust_connection::RustConnection;
 
 use super::{Handler, Key, Raw, side};
 use crate::listener::{Ready, Stop};
-use crate::x11::{OrOther, connect, pump};
+use crate::x11::{OrOther, connect, is_wayland, pump};
 use crate::{Error, Result};
 
 /// Which symbol each key produces, to name keys by what is printed on them.
-struct Keymap {
+pub(super) struct Keymap {
     first_keycode: u32,
     per_keycode: usize,
     keysyms: Vec<u32>,
 }
 
 impl Keymap {
-    fn load(conn: &RustConnection) -> Result<Self> {
+    pub fn load(conn: &RustConnection) -> Result<Self> {
         let setup = conn.setup();
         let (first, last) = (setup.min_keycode, setup.max_keycode);
         let reply = conn
@@ -37,13 +38,20 @@ impl Keymap {
     }
 
     /// The symbol of a key with no modifier held, or 0 if the key has none.
-    fn keysym(&self, keycode: u32) -> u32 {
+    pub fn keysym(&self, keycode: u32) -> u32 {
         let index = keycode.wrapping_sub(self.first_keycode) as usize * self.per_keycode;
         self.keysyms.get(index).copied().unwrap_or(0)
     }
 }
 
+pub fn has_permission() -> bool {
+    !is_wayland() || super::devices::has_permission()
+}
+
 pub fn run(mut handler: Handler, ready: Ready) {
+    if is_wayland() {
+        return super::devices::run(handler, ready);
+    }
     let listening = (|| -> Result<_> {
         let (conn, screen) = connect()?;
         let root = conn.setup().roots[screen].root;

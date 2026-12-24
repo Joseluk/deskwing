@@ -5,10 +5,13 @@ const { test } = require('node:test')
 
 const { capture, events, input, system, windows } = require('..')
 
-// A build machine may have no desktop session to ask, and Wayland does not answer.
-const wayland = process.platform === 'linux' &&
+// A build machine may have no desktop session to ask.
+const linux = process.platform === 'linux'
+const wayland = linux &&
   (process.env.XDG_SESSION_TYPE === 'wayland' || process.env.WAYLAND_DISPLAY !== undefined)
-const headless = wayland || (process.platform === 'linux' && !process.env.DISPLAY)
+const headless = linux && !wayland && !process.env.DISPLAY
+// Some Wayland desktops would ask whoever runs the tests before they give a screenshot.
+const unseen = headless || (wayland && !capture.hasPermission())
 
 test('system lists this process', () => {
   const me = system.processes().find((entry) => entry.pid === process.pid)
@@ -45,20 +48,12 @@ test('system describes the machine', () => {
 test('windows answers', { skip: headless }, () => {
   const active = windows.active()
   assert.ok(active === null || typeof active.title === 'string')
-  assert.ok(Array.isArray(windows.open()))
+  const open = windows.open()
+  assert.ok(Array.isArray(open))
+  for (const window of open) assert.ok(Number.isSafeInteger(window.id))
 })
 
-test('a Wayland session is refused, not half answered', { skip: !wayland }, async () => {
-  const refused = /not supported here: a Wayland session/
-  assert.throws(() => windows.active(), refused)
-  assert.throws(() => windows.open(), refused)
-  assert.throws(() => capture.monitors(), refused)
-  await assert.rejects(capture.desktop(), refused)
-  assert.throws(() => input.onShortcut(['CmdOrCtrl+V'], () => {}), refused)
-  assert.throws(() => events.listen({}, () => {}), refused)
-})
-
-test('capture encodes the desktop', { skip: headless }, async (t) => {
+test('capture encodes the desktop', { skip: unseen }, async (t) => {
   let jpeg
   try {
     jpeg = await capture.desktop({ maxWidth: 640, quality: 70 })
@@ -105,9 +100,8 @@ test('capture refuses a format it does not know', () => {
 })
 
 test('permissions can be asked about', () => {
-  const allowed = process.platform === 'darwin' ? [true, false] : [true]
-  assert.ok(allowed.includes(capture.hasPermission()))
-  assert.ok(allowed.includes(input.hasPermission()))
+  const allowed = process.platform === 'darwin' || wayland ? [true, false] : [true]
+  for (const module of [capture, input, windows]) assert.ok(allowed.includes(module.hasPermission()))
 })
 
 test('input refuses what is not a shortcut', () => {
@@ -119,8 +113,8 @@ test('shortcut listener starts and stops', { skip: headless }, (t) => {
   try {
     keys = input.onShortcut(['CmdOrCtrl+V'], () => {})
   } catch (error) {
-    // macOS asks for a permission that a build machine does not have.
-    if (process.env.CI) return t.skip(String(error))
+    // macOS asks for a permission that a build machine does not have, and Wayland for a group.
+    if (process.env.CI || (wayland && !input.hasPermission())) return t.skip(String(error))
     throw error
   }
   keys.stop()

@@ -37,15 +37,32 @@
 //!
 //! # Platform support
 //!
-//! Windows is the reference platform. macOS and Linux (X11) are implemented and built in CI, but
-//! have had less testing. Wayland does not let an application see other applications' windows or
-//! keys, so on a Wayland session those calls return [`Error::Unsupported`].
+//! Windows is the reference platform. macOS and Linux are implemented and built in CI, but have
+//! had less testing.
+//!
+//! In a Wayland session on Linux, what an application can see depends on the desktop, and some of
+//! it on a permission: each module says so, and has a `has_permission`. The support for Wayland is
+//! behind the feature `wayland`, which is on by default. Without it, those calls return
+//! [`Error::Unsupported`].
 
 #![warn(missing_docs)]
 
+#[cfg(all(
+    target_os = "macos",
+    any(feature = "capture", feature = "input", feature = "windows")
+))]
+mod access;
 mod error;
 #[cfg(any(feature = "events", feature = "input"))]
 mod listener;
+#[cfg(all(target_os = "linux", any(feature = "events", feature = "input")))]
+mod wait;
+#[cfg(all(
+    target_os = "linux",
+    feature = "wayland",
+    any(feature = "capture", feature = "events", feature = "windows")
+))]
+mod wayland;
 #[cfg(all(
     target_os = "linux",
     any(
@@ -76,13 +93,18 @@ pub use listener::Listener;
 mod tests {
     use super::{Error, Result};
 
-    /// Whether this is Linux without an X11 session, as in a Wayland one. If so, checks that
-    /// `answer` says that it is not supported.
+    /// Whether this is Linux without a desktop, or with one that deskwing was built without. If
+    /// so, checks that `answer` says that it is not supported.
     pub fn expect_no_desktop<T: std::fmt::Debug>(answer: Result<T>) -> bool {
         let set = |name| std::env::var_os(name).is_some();
         let wayland = set("WAYLAND_DISPLAY")
             || std::env::var("XDG_SESSION_TYPE").is_ok_and(|s| s == "wayland");
-        if !cfg!(target_os = "linux") || (set("DISPLAY") && !wayland) {
+        let supported = if wayland {
+            cfg!(feature = "wayland")
+        } else {
+            set("DISPLAY")
+        };
+        if !cfg!(target_os = "linux") || supported {
             return false;
         }
         assert!(matches!(answer, Err(Error::Unsupported(_))), "{answer:?}");

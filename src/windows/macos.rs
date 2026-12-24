@@ -18,6 +18,7 @@ use core_graphics::window::{
 
 use super::{Bounds, Window};
 use crate::Result;
+use crate::access::SEE_THE_SCREEN;
 
 /// What the system says about one window.
 type Info = CFDictionary<CFString, CFType>;
@@ -25,6 +26,15 @@ type Info = CFDictionary<CFString, CFType>;
 /// Windows smaller than this on either side are status bars and hover labels, not windows
 /// that the user switches to.
 const SMALLEST_SIDE: f64 = 50.0;
+
+/// Without this permission, the titles of other applications are missing.
+pub fn has_permission() -> bool {
+    SEE_THE_SCREEN.is_granted()
+}
+
+pub fn request_permission() -> bool {
+    SEE_THE_SCREEN.request()
+}
 
 pub fn active() -> Result<Option<Window>> {
     // The list goes from front to back, so the first window is the one in front.

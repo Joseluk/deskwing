@@ -11,16 +11,20 @@ cargo test                                               # while you work
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings   # before you commit
 ```
 
-The tests need a desktop session. On Linux without one, or in a Wayland session, run them under
-a virtual X11 display. Without `-noreset` it restarts between clients, and some tests fail:
+The tests need a desktop session. On Linux without one, run them under a virtual X11 display. Without `-noreset` it restarts between clients, and some tests fail:
 
 ```sh
 env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test
 ```
 
-In a Wayland session, plain `cargo test` checks that deskwing says it is not supported.
-`tests/desktop_linux.rs` starts an Xvfb of its own in any session. It is skipped if Xvfb is not
-installed.
+`tests/desktop_linux.rs` starts an Xvfb of its own in any session. `tests/desktop_wayland.rs` does
+the same with Sway, KWin and GNOME Shell, without a screen. Each test is skipped if its desktop is
+not installed. On Ubuntu, this installs all of them:
+
+```sh
+sudo apt install --no-install-recommends xvfb sway kwin-wayland gnome-shell xwayland \
+  xdg-desktop-portal-gnome at-spi2-core wl-clipboard python3-gi gir1.2-gtk-3.0
+```
 
 The Node.js addon is in [`node/`](node/). It needs Node.js 18 or later:
 

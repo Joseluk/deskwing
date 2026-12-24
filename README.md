@@ -29,7 +29,7 @@ those applications.
 
 > [!WARNING]
 > deskwing is at an early stage. Windows and macOS have been tested on real machines.
-> Linux (X11) has been tested with GNOME Shell on a virtual display, but little on physical ones.
+> Linux has been tested on virtual displays, with X11 and with Wayland, but little on physical ones.
 
 On macOS 27.0 (Apple M5), the Rust and Node.js tests ran with one 2940 × 1912 Retina
 display at 2× scale. They checked native and resized captures, window and process queries,
@@ -40,8 +40,10 @@ were not tested on this Mac.
 On Ubuntu 24.04, the Rust and Node.js tests ran on virtual X11 displays (Xvfb), with keys,
 clipboard changes, window changes and two monitors [made by the tests](tests/desktop_linux.rs).
 The addon also followed windows, copies and Ctrl+C in a GNOME Shell 46 X11 session on such a
-display. In the machine's own Wayland session, every call that needs X11 returned
-`Error::Unsupported`. A physical X11 screen and keyboard were not tested.
+display. A physical X11 screen and keyboard were not tested.
+
+For Wayland, [the tests](tests/desktop_wayland.rs) start Sway, KDE Plasma's KWin and GNOME Shell with
+screens that do not exist, on Ubuntu 24.04 and 26.04, and open windows and copy things in them.
 
 ## Modules
 
@@ -123,7 +125,7 @@ thread.
 
 ## Platforms
 
-| | Windows | macOS | Linux (X11) |
+| | Windows | macOS | Linux with X11 |
 | --- | --- | --- | --- |
 | `input` | Low-level keyboard hook | Listen-only event tap | XInput 2 raw events |
 | `events`, clipboard | Clipboard format listener | Change counter, read 4 times a second | XFIXES |
@@ -136,8 +138,7 @@ thread.
   `capture` and for the titles of other applications' windows. Both modules have a
   `has_permission` and a `request_permission`. Check the first before you capture: without the
   permission, macOS gives an image with only the wallpaper and your own windows, not an error.
-- **Wayland** does not let an application see other applications' windows or keys. On a Wayland
-  session those calls return `Error::Unsupported`.
+- **Linux with Wayland** is different on each desktop. See [below](#wayland).
 
 ### Supported systems
 
@@ -156,12 +157,12 @@ thread.
 | Ubuntu 22.04, Debian 12 (X11) | ✅ | ❌ ² | ✅ ¹ | ✅ ¹ | ✅ |
 | Red Hat Enterprise Linux 8 (X11) | ✅ | ❌ ² | ✅ ¹ | ✅ ¹ | ✅ |
 | Linux on arm64 (X11) | ✅ | ❌ | ✅ ¹ | ✅ ¹ | ✅ |
-| Linux with Wayland | ❌ ³ | ❌ | ❌ | ❌ | ✅ |
+| Linux with Wayland | ✅ ³ | ❌ | ❌ | ❌ | ✅ |
 
 ¹ Needs other programs installed: `xprop` and `xwininfo` for get-windows, ImageMagick or scrot
 for screenshot-desktop.<br>
 ² Its program needs glibc 2.38. deskwing needs 2.17.<br>
-³ Only the `system` module works.<br>
+³ How much works depends on the desktop. See [below](#wayland).<br>
 ⁴ Programs built with current Rust need Windows 10. get-windows names Windows 7 in its
 documentation, but this version also asks for Node.js 18.18, which does not support Windows 7.<br>
 ⁵ deskwing supports macOS 11 and later. The build for Intel may run on older versions, but nobody
@@ -172,9 +173,34 @@ test on every system. It covers keyspy 1.1.1, get-windows 9.3.0, screenshot-desk
 systeminformation 5.33.0. Node.js and Electron have minimums of their own, which are often higher:
 Electron 37 needs Windows 10 or macOS 11.
 
-Wayland leaves it to each desktop to offer what deskwing needs. GNOME offers no protocol to list
-windows or to watch the clipboard. KDE Plasma offers one for the clipboard. Sway, Hyprland and COSMIC
-offer both. deskwing uses none of them yet.
+### Wayland
+
+Wayland does not let an application see what happens outside its own windows. Each desktop decides
+what else to offer, and deskwing uses what there is:
+
+| | GNOME | KDE Plasma | Sway | Others |
+| --- | :---: | :---: | :---: | :---: |
+| Clipboard changes | ✅ | ✅ | ✅ | ✅ ¹ |
+| Windows, and which is in front | ✅ ² | ✅ | ✅ | ✅ ³ |
+| Monitors | ✅ | ✅ | ✅ | ✅ |
+| Screenshots | 🔑 | 🔑 | ✅ | ✅ ¹ |
+| Keys and shortcuts | 🔑 ⁴ | 🔑 ⁴ | 🔑 ⁴ | 🔑 ⁴ |
+
+✅ works · 🔑 works after someone allows it. The desktop asks the user about screenshots once, and
+remembers the answer.
+
+¹ On compositors with the protocols of [wlroots](https://gitlab.freedesktop.org/wlroots/wlroots) or
+the ones that followed them, such as Hyprland, COSMIC and labwc. Of these, only labwc was tested.<br>
+² GNOME tells nothing about windows. Those of X11 applications come from XWayland, and those of GTK
+applications from the accessibility service. Browsers, Electron and Qt applications only show up
+while the accessibility of the desktop is on. `windows::has_permission` tells whether it is, and
+`windows::request_permission` switches it on. On GNOME the place and the size of Wayland windows are
+not known.<br>
+³ Without the process of each window, except on Hyprland.<br>
+⁴ Only for members of the group `input`, who can read the keyboards directly:
+`sudo usermod -aG input $USER`, and log in again. The programs of that user can then read every key,
+so think twice. deskwing does not use the shortcuts portal, because it takes the keys away from the
+application in front.
 
 ## Benchmarks
 
