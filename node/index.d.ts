@@ -44,6 +44,11 @@ export declare namespace capture {
     monitorMaxHeight?: number
     /** `jpeg` by default. */
     format?: 'jpeg' | 'png'
+    /**
+     * For PNG: `fast`, the default, or `small`, which takes about ten times longer and saves
+     * about a third.
+     */
+    compression?: 'fast' | 'small'
     /** JPEG quality from 1 to 100. 85 by default. */
     quality?: number
   }
