@@ -104,6 +104,18 @@ zbus = { version = "6.8.0", default-features = false, features = ["default-rt"],
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 x11rb = { version = "0.14.0", features = ["randr", "xtest"] }
 
+[[example]]
+name = "overview"
+required-features = ["capture", "system", "windows"]
+
+[[example]]
+name = "screenshot"
+required-features = ["capture"]
+
+[[example]]
+name = "watch"
+required-features = ["events", "input"]
+
 [package.metadata.docs.rs]
 all-features = true
 targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]
