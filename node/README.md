@@ -47,7 +47,7 @@ const desktop = events.listen({ clipboard: true, activeWindow: true }, (event) =
 })
 
 // Screenshots are taken and encoded on another thread, and arrive as Buffers.
-const whole = await capture.desktop({ monitorMaxWidth: 1280, quality: 85 })
+const whole = await capture.desktop({ monitorMaxWidth: 1280, monitorMaxHeight: 720, quality: 85 })
 const each = await capture.all({ format: 'png' })
 
 // The same image twice is of no use. This gives `null` when less than 0.5 % of the desktop changed.

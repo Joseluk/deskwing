@@ -139,6 +139,16 @@ impl Recorder {
         self.next_change_with(|frame| frame.fit_width(max_width))
     }
 
+    /// Like [`Recorder::next_change`], with each frame scaled down so that it fits in `max_width`
+    /// by `max_height`.
+    pub fn next_change_within(
+        &mut self,
+        max_width: u32,
+        max_height: u32,
+    ) -> Result<Option<Vec<Frame>>> {
+        self.next_change_with(|frame| frame.fit(max_width, max_height))
+    }
+
     fn next_change_with(
         &mut self,
         finish: impl Fn(Frame) -> Result<Frame> + Sync,
