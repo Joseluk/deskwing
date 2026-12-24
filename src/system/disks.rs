@@ -13,6 +13,8 @@ pub struct PhysicalDisk {
     pub vendor: Option<String>,
     /// How it stores data.
     pub kind: DiskKind,
+    /// Whether it is connected through NVMe, as the fast disks of recent computers are.
+    pub is_nvme: bool,
     /// Size in bytes, or 0 when it is not known, as in a card reader without a card.
     pub size: u64,
     /// Whether the disk or its medium can be taken out.
@@ -175,6 +177,7 @@ mod platform {
             // Some drivers put the name of the bus where the vendor goes.
             vendor: text(about.VendorIdOffset).filter(|vendor| vendor != "NVMe"),
             kind,
+            is_nvme: about.BusType == BusTypeNvme,
             size: size.max(0) as u64,
             removable: about.RemovableMedia != 0,
         })
@@ -234,6 +237,7 @@ mod platform {
                 Some("1") => DiskKind::Hdd,
                 _ => DiskKind::Unknown,
             },
+            is_nvme: name.starts_with("nvme"),
             // Always in units of 512 bytes, whatever the sectors of the disk are.
             size: read("size")
                 .and_then(|text| text.parse::<u64>().ok())
@@ -403,6 +407,10 @@ mod platform {
                 Some("Rotational") => DiskKind::Hdd,
                 _ => DiskKind::Unknown,
             },
+            // The disks inside a Mac speak NVMe over one of these.
+            is_nvme: entry
+                .text("Protocol Characteristics", "Physical Interconnect")
+                .is_some_and(|name| ["PCI-Express", "Apple Fabric"].contains(&name.as_str())),
             size: entry
                 .property("Size", 0)
                 .and_then(|value| value.downcast::<CFNumber>())
@@ -480,6 +488,7 @@ mod tests {
             model: Some("WDC WD10EZEX-08".to_owned()),
             vendor: None,
             kind: DiskKind::Hdd,
+            is_nvme: false,
             size: 1_000_204_886_016,
             removable: false,
         };
@@ -488,6 +497,8 @@ mod tests {
         let virtual_disk = disk("vda", &[("device/vendor", "0x1af4\n"), ("size", "8\n")]);
         let virtual_disk = virtual_disk.unwrap();
         assert_eq!((virtual_disk.model, virtual_disk.vendor), (None, None));
+        let nvme = disk("nvme0n1", &[("device/model", "Fast\n"), ("size", "8\n")]);
+        assert!(nvme.unwrap().is_nvme);
         assert_eq!(disk("loop0", &[("size", "8\n")]), None);
         assert_eq!(disk("sr0", &[("device/model", "DVD\n")]), None);
         assert_eq!(disk("mmcblk0boot0", &[("device/name", "x\n")]), None);

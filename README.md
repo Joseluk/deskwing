@@ -162,6 +162,9 @@ To start takes about 200 ms, once. Windows ends it in some moments, as when the 
 and does not have it in Remote Desktop. Then the recorder takes screenshots the usual way, and tries
 again. A process can have it only once for each monitor: use one recorder.
 
+`Frame::fit` and `capture::capture_all_within` keep every screenshot inside a box, so that a monitor
+that stands upright does not weigh more than the others.
+
 ### Windows that hide from screenshots
 
 A program can ask the system to leave its window out of screenshots and recordings. The user sees it

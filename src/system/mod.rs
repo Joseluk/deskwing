@@ -119,7 +119,7 @@ impl ProcessScanner {
             .map(|process| Process {
                 pid: process.pid().as_u32(),
                 parent_pid: process.parent().map(|pid| pid.as_u32()),
-                name: process.name().to_string_lossy().into_owned(),
+                name: name_of(process),
                 path: process
                     .exe()
                     .filter(|path| !path.as_os_str().is_empty())
@@ -132,6 +132,35 @@ impl ProcessScanner {
         processes.sort_unstable_by_key(|process| process.pid);
         processes
     }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn name_of(process: &sysinfo::Process) -> String {
+    process.name().to_string_lossy().into_owned()
+}
+
+/// Linux keeps the first 15 bytes of a name. The rest is in the path of the executable, or in the
+/// command, which any user can read.
+#[cfg(target_os = "linux")]
+fn name_of(process: &sysinfo::Process) -> String {
+    const KEPT: usize = 15;
+    let name = process.name().to_string_lossy().into_owned();
+    if name.len() < KEPT {
+        return name;
+    }
+    let whole = |path: &std::path::Path| {
+        let file = path.file_name()?.to_str()?;
+        file.starts_with(&name).then(|| file.to_owned())
+    };
+    process
+        .exe()
+        .and_then(whole)
+        .or_else(|| {
+            let command = std::fs::read(format!("/proc/{}/cmdline", process.pid())).ok()?;
+            let first = command.split(|&byte| byte == 0).next()?;
+            whole(std::path::Path::new(std::str::from_utf8(first).ok()?))
+        })
+        .unwrap_or(name)
 }
 
 /// Returns every process that is running now, ordered by identifier.
@@ -232,11 +261,37 @@ pub fn os() -> Result<Os> {
     Ok(Os {
         name: System::name().unwrap_or_default(),
         version: System::os_version().unwrap_or_default(),
-        long_version: System::long_os_version().unwrap_or_default(),
+        long_version: long_version(),
         codename: codename(),
         kernel_version: System::kernel_version().unwrap_or_default(),
         arch: System::cpu_arch(),
     })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn long_version() -> String {
+    System::long_os_version().unwrap_or_default()
+}
+
+/// The name that the distribution gives itself, such as `Ubuntu 24.04.5 LTS`.
+#[cfg(target_os = "linux")]
+fn long_version() -> String {
+    os_release("PRETTY_NAME")
+        .or_else(|| System::long_os_version().ok())
+        .unwrap_or_default()
+}
+
+/// Reads what the distribution says about itself.
+#[cfg(target_os = "linux")]
+fn os_release(name: &str) -> Option<String> {
+    let release = std::fs::read_to_string("/etc/os-release")
+        .or_else(|_| std::fs::read_to_string("/usr/lib/os-release"))
+        .ok()?;
+    let value = release.lines().find_map(|line| {
+        let (found, value) = line.split_once('=')?;
+        (found == name).then(|| value.trim().trim_matches(['"', '\'']).trim())
+    })?;
+    (!value.is_empty()).then(|| value.to_owned())
 }
 
 #[cfg(windows)]
@@ -258,12 +313,7 @@ fn codename() -> Option<String> {
 
 #[cfg(target_os = "linux")]
 fn codename() -> Option<String> {
-    let release = std::fs::read_to_string("/etc/os-release").ok()?;
-    let name = release
-        .lines()
-        .find_map(|line| line.strip_prefix("VERSION_CODENAME="))?;
-    let name = name.trim_matches('"').trim();
-    (!name.is_empty()).then(|| name.to_owned())
+    os_release("VERSION_CODENAME")
 }
 
 #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
@@ -340,6 +390,26 @@ mod tests {
         // The first process of the system is never one of a normal user.
         assert!(processes.iter().any(|process| !process.same_user) || cfg!(target_os = "linux"));
         assert!(processes.windows(2).all(|pair| pair[0].pid < pair[1].pid));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn gives_long_names_whole() {
+        let name = "a-program-with-a-long-name";
+        let folder = std::env::temp_dir().join(format!("deskwing-name-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let program = folder.join(name);
+        std::fs::copy("/bin/cat", &program).unwrap();
+        let mut child = std::process::Command::new(&program)
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let found = processes().unwrap();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+        let found = found.iter().find(|process| process.pid == child.id());
+        assert_eq!(found.unwrap().name, name);
     }
 
     #[test]

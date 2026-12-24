@@ -184,6 +184,12 @@ pub fn capture_all_fitting(max_width: u32) -> Result<Vec<Frame>> {
     capture_each(|frame| frame.fit_width(max_width))
 }
 
+/// Takes a screenshot of every monitor, each scaled down so that it fits in `max_width` by
+/// `max_height`. It gives the same as [`Frame::fit`] on each frame of [`capture_all`], sooner.
+pub fn capture_all_within(max_width: u32, max_height: u32) -> Result<Vec<Frame>> {
+    capture_each(|frame| frame.fit(max_width, max_height))
+}
+
 /// Takes a screenshot of every monitor and does `finish` with it, all at the same time.
 fn capture_each<T: Send>(finish: impl Fn(Frame) -> Result<T> + Sync) -> Result<Vec<T>> {
     let monitors = monitors()?;
@@ -280,6 +286,31 @@ impl Frame {
         }
         let height = (self.height as u64 * max_width as u64).div_ceil(self.width as u64);
         self.resize(max_width, (height as u32).max(1))
+    }
+
+    /// Scales the frame down so that it fits in `max_width` by `max_height`, keeping its
+    /// proportions. A frame that already fits is returned as it is.
+    ///
+    /// It keeps the screenshot of a monitor that stands upright from being much larger than those
+    /// of the others.
+    pub fn fit(self, max_width: u32, max_height: u32) -> Result<Self> {
+        if max_height == 0 {
+            return Err(Error::Invalid("the maximum height cannot be zero".into()));
+        }
+        // The widest that it can be for its height to fit.
+        let width = (self.width as u64 * max_height as u64).div_ceil(self.height as u64);
+        let width = if self.height > max_height {
+            max_width.min((width as u32).max(1))
+        } else {
+            max_width
+        };
+        let fits = self.fit_width(width)?;
+        if fits.height <= max_height {
+            return Ok(fits);
+        }
+        // Rounding up may have left one row too many.
+        let width = fits.width;
+        fits.resize(width, max_height)
     }
 
     /// Encodes the frame as a JPEG. `quality` goes from 1 (smallest) to 100 (best). A large frame
@@ -418,6 +449,20 @@ mod tests {
         let small = frame.clone().fit_width(100).unwrap();
         assert_eq!((small.width(), small.height()), (100, 50));
         assert_eq!(pixel(&small, 50, 25), [10, 200, 30, 255]);
+
+        for (width, height, expected) in [
+            (100, 100, (100, 50)),
+            (100, 20, (40, 20)),
+            (1000, 1000, (400, 200)),
+            (u32::MAX, 77, (154, 77)),
+            (33, 16, (32, 16)),
+        ] {
+            let fits = frame.clone().fit(width, height).unwrap();
+            assert_eq!((fits.width(), fits.height()), expected);
+        }
+        let upright = solid(1080, 1920, [1, 2, 3, 255]).fit(1280, 720).unwrap();
+        assert_eq!((upright.width(), upright.height()), (405, 720));
+        assert!(frame.clone().fit(10, 0).is_err() && frame.clone().fit(0, 10).is_err());
 
         let same = frame.clone().fit_width(400).unwrap();
         assert_eq!(same, frame);

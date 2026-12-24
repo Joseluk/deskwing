@@ -33,8 +33,15 @@ export declare namespace capture {
   export interface EncodeOptions {
     /** Scale the image down to at most this width. It is never scaled up. */
     maxWidth?: number
+    /** Scale the image down to at most this height. */
+    maxHeight?: number
     /** For `desktop()`: scale each monitor down to at most this width before joining them. */
     monitorMaxWidth?: number
+    /**
+     * For `desktop()`: scale each monitor down to at most this height before joining them. It
+     * keeps a monitor that stands upright from being much larger than the others.
+     */
+    monitorMaxHeight?: number
     /** `jpeg` by default. */
     format?: 'jpeg' | 'png'
     /** JPEG quality from 1 to 100. 85 by default. */
@@ -254,6 +261,8 @@ export declare namespace system {
     /** Many disks only say it as part of the model. */
     vendor?: string
     kind: 'hdd' | 'ssd' | 'unknown'
+    /** Whether it is connected through NVMe. */
+    isNvme: boolean
     /** Size in bytes, or 0 when it is not known. */
     size: number
     removable: boolean

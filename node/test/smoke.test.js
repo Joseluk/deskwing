@@ -127,6 +127,20 @@ function assertPngSize(image, width, height) {
   assert.equal(image.readUInt32BE(20), height)
 }
 
+test('capture fits an image in a box', { skip: unseen }, async (t) => {
+  let png
+  try {
+    png = await capture.desktop({ maxWidth: 300, maxHeight: 50, format: 'png' })
+  } catch (error) {
+    if (process.env.CI) return t.skip(String(error))
+    throw error
+  }
+  assert.ok(png.readUInt32BE(16) <= 300 && png.readUInt32BE(20) <= 50)
+  const joined = await capture.desktop({ monitorMaxWidth: 200, monitorMaxHeight: 100, format: 'png' })
+  assert.ok(joined.readUInt32BE(20) <= 100)
+  assert.ok(joined.readUInt32BE(16) <= 200 * capture.monitors().length)
+})
+
 test('capture rejects a missing monitor', { skip: headless }, async () => {
   await assert.rejects(capture.monitor(0xffffffff), /no monitor 4294967295/)
 })

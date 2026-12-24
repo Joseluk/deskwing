@@ -359,6 +359,8 @@ pub struct PhysicalDisk {
     pub vendor: Option<String>,
     #[napi(ts_type = "'hdd' | 'ssd' | 'unknown'")]
     pub kind: String,
+    /// Whether it is connected through NVMe.
+    pub is_nvme: bool,
     /// Size in bytes, or 0 when it is not known.
     pub size: f64,
     pub removable: bool,
@@ -374,6 +376,7 @@ pub fn physical_disks() -> Result<Vec<PhysicalDisk>> {
             model: disk.model,
             vendor: disk.vendor,
             kind: disk_kind(disk.kind),
+            is_nvme: disk.is_nvme,
             size: disk.size as f64,
             removable: disk.removable,
         })
@@ -771,8 +774,13 @@ pub fn monitors() -> Result<Vec<MonitorInfo>> {
 pub struct EncodeOptions {
     /// Scale the image down to at most this width. It is never scaled up.
     pub max_width: Option<u32>,
+    /// Scale the image down to at most this height.
+    pub max_height: Option<u32>,
     /// For `desktop()`: scale each monitor down to at most this width before joining them.
     pub monitor_max_width: Option<u32>,
+    /// For `desktop()`: scale each monitor down to at most this height before joining them. It
+    /// keeps a monitor that stands upright from being much larger than the others.
+    pub monitor_max_height: Option<u32>,
     /// `jpeg` by default.
     #[napi(ts_type = "'jpeg' | 'png'")]
     pub format: Option<String>,
@@ -780,10 +788,27 @@ pub struct EncodeOptions {
     pub quality: Option<u32>,
 }
 
+/// The most that an image may measure, in pixels.
+#[derive(Clone, Copy)]
+struct Limit {
+    width: u32,
+    height: u32,
+}
+
+impl Limit {
+    /// `None` when there is none, so that nothing is done.
+    fn new(width: Option<u32>, height: Option<u32>) -> Option<Self> {
+        (width.is_some() || height.is_some()).then(|| Self {
+            width: width.unwrap_or(u32::MAX),
+            height: height.unwrap_or(u32::MAX),
+        })
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Encoding {
-    max_width: Option<u32>,
-    monitor_max_width: Option<u32>,
+    limit: Option<Limit>,
+    monitor_limit: Option<Limit>,
     png: bool,
     quality: u8,
 }
@@ -792,8 +817,8 @@ impl Encoding {
     fn from_options(options: Option<EncodeOptions>) -> Result<Self> {
         let Some(options) = options else {
             return Ok(Self {
-                max_width: None,
-                monitor_max_width: None,
+                limit: None,
+                monitor_limit: None,
                 png: false,
                 quality: 85,
             });
@@ -808,16 +833,16 @@ impl Encoding {
             }
         };
         Ok(Self {
-            max_width: options.max_width,
-            monitor_max_width: options.monitor_max_width,
+            limit: Limit::new(options.max_width, options.max_height),
+            monitor_limit: Limit::new(options.monitor_max_width, options.monitor_max_height),
             png,
             quality: options.quality.unwrap_or(85).clamp(1, 100) as u8,
         })
     }
 
     fn encode(self, frame: deskwing::capture::Frame) -> deskwing::Result<Vec<u8>> {
-        let frame = match self.max_width {
-            Some(max_width) => frame.fit_width(max_width)?,
+        let frame = match self.limit {
+            Some(limit) => frame.fit(limit.width, limit.height)?,
             None => frame,
         };
         if self.png {
@@ -825,6 +850,14 @@ impl Encoding {
         } else {
             frame.encode_jpeg(self.quality)
         }
+    }
+}
+
+/// Captures every monitor, each within `limit`.
+fn capture_all(limit: Option<Limit>) -> deskwing::Result<Vec<deskwing::capture::Frame>> {
+    match limit {
+        Some(limit) => deskwing::capture::capture_all_within(limit.width, limit.height),
+        None => deskwing::capture::capture_all(),
     }
 }
 
@@ -848,11 +881,8 @@ impl Task for ImageTask {
 
     fn compute(&mut self) -> Result<Self::Output> {
         let frame = match self.target {
-            Target::Desktop => match self.encoding.monitor_max_width {
-                Some(width) => deskwing::capture::capture_all_fitting(width),
-                None => deskwing::capture::capture_all(),
-            }
-            .and_then(|frames| deskwing::capture::stitch(&frames)),
+            Target::Desktop => capture_all(self.encoding.monitor_limit)
+                .and_then(|frames| deskwing::capture::stitch(&frames)),
             Target::Monitor(id) => deskwing::capture::monitors().and_then(|monitors| {
                 monitors
                     .get(id as usize)
@@ -880,11 +910,7 @@ impl Task for ImagesTask {
     type JsValue = Vec<Buffer>;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        let frames = match self.encoding.max_width {
-            Some(width) => deskwing::capture::capture_all_fitting(width),
-            None => deskwing::capture::capture_all(),
-        };
-        frames
+        capture_all(self.encoding.limit)
             .and_then(|frames| {
                 frames
                     .into_iter()
@@ -981,8 +1007,8 @@ impl Task for RecorderTask {
     fn compute(&mut self) -> Result<Self::Output> {
         let frames = {
             let mut recorder = locked(&self.recorder);
-            match self.encoding.monitor_max_width {
-                Some(width) => recorder.next_change_fitting(width),
+            match self.encoding.monitor_limit {
+                Some(limit) => recorder.next_change_within(limit.width, limit.height),
                 None => recorder.next_change(),
             }
         };
