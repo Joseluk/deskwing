@@ -38,6 +38,10 @@ fn main() -> deskwing::Result<()> {
         );
     }
     println!("processes {}", system::processes()?.len());
+    println!("remote    {:?}", system::is_remote_session());
+    for tool in system::remote_tools()? {
+        println!("remote    {} {:?}", tool.name, tool.pids);
+    }
 
     for monitor in capture::monitors()? {
         println!(

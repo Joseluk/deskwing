@@ -34,6 +34,8 @@ test('system describes the machine', () => {
   assert.ok(system.cpu().logicalCores >= 1)
   assert.ok(system.os().name.length > 0)
   assert.equal(typeof system.machine().isVirtual, 'boolean')
+  assert.ok([true, false, null].includes(system.isRemoteSession()))
+  for (const tool of system.remoteTools()) assert.ok(tool.name.length > 0 && tool.pids.length > 0)
   const codename = system.os().codename
   assert.ok(codename === undefined || codename.length > 0)
   for (const disk of system.physicalDisks()) {

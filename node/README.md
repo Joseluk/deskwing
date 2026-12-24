@@ -60,6 +60,7 @@ console.log(windows.hiddenFromCapture()) // on the screen, but not in a screensh
 const scanner = new system.ProcessScanner() // cheaper than system.processes() when repeated
 console.log(scanner.scan().length, system.memory(), system.machine().isVirtual)
 console.log(system.physicalDisks().map((disk) => disk.model))
+console.log(system.isRemoteSession(), system.remoteTools().map((tool) => tool.name))
 console.log(capture.monitors().some((monitor) => monitor.screens > 1) ? 'duplicated' : 'not duplicated')
 
 // macOS, and some Wayland desktops, ask the user before a program can see the screen.

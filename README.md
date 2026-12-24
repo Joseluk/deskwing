@@ -57,7 +57,7 @@ use deskwing::{capture, events, input, system, windows};
 | [`events`](src/events/) | Reports when the clipboard or the active window changes, when it happens. |
 | [`windows`](src/windows/) | Lists the open windows and the one in front, with the process that owns each. Finds the windows that [hide from screenshots](#windows-that-hide-from-screenshots). |
 | [`capture`](src/capture/) | Lists the monitors and tells which are duplicated. Takes a screenshot of each, and scales, joins and encodes them as JPEG or PNG. [Skips](#screenshots-only-when-something-changed) the ones that show nothing new. |
-| [`system`](src/system/) | Lists the processes and describes the memory, processor, system, physical disks, volumes and machine. |
+| [`system`](src/system/) | Lists the processes and describes the memory, processor, system, physical disks, volumes and machine. Finds signs of [remote access](#remote-access). |
 
 Each module is a Cargo feature of the same name. All are on by default.
 
@@ -162,6 +162,19 @@ that are not in the task switcher.
 
 Password managers and private messengers hide their windows for good reasons, so finding one proves
 nothing by itself.
+
+### Remote access
+
+- `system::is_remote_session` tells whether the session is shown on another computer. It answers on
+  Windows, for Remote Desktop and what works like it, and on Linux, for sessions that began through
+  xrdp or SSH. On macOS it only knows about SSH, and otherwise answers that it does not know.
+- `system::remote_tools` lists the programs that are running and that let someone see or control this
+  computer: TeamViewer, AnyDesk, RustDesk, Chrome Remote Desktop, VNC servers and
+  [30 more](src/system/remote.rs).
+
+The second one says that a program runs, not that someone is connected: many always run once they are
+installed. It goes by the names of the processes, most of them from
+[LOLRMM](https://github.com/magicsword-io/LOLRMM), so it misses a program that was renamed.
 
 ### Supported systems
 
