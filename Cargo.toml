@@ -14,6 +14,7 @@ categories = ["os", "api-bindings", "multimedia::images"]
 include = [
     "/src/**",
     "/examples/**",
+    "/gnome-extension/**",
     "/tests/**",
     "/Cargo.toml",
     "/README.md",
