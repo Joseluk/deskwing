@@ -19,6 +19,7 @@ mod remote;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 
 use sysinfo::{
     CpuRefreshKind, DiskKind as SysDiskKind, Disks, Pid, ProcessRefreshKind, ProcessesToUpdate,
@@ -133,9 +134,16 @@ impl ProcessScanner {
 
 /// Returns every process that is running now, ordered by identifier.
 ///
-/// To list processes repeatedly, keep a [`ProcessScanner`] instead.
+/// The program keeps one [`ProcessScanner`] for all the calls, so the first one takes longer than
+/// the rest. Create your own to choose when to forget what it knows.
 pub fn processes() -> Result<Vec<Process>> {
-    Ok(ProcessScanner::new()?.scan())
+    static SHARED: Mutex<Option<ProcessScanner>> = Mutex::new(None);
+    let mut shared = SHARED.lock().unwrap_or_else(PoisonError::into_inner);
+    let scanner = match &mut *shared {
+        Some(scanner) => scanner,
+        empty => empty.insert(ProcessScanner::new()?),
+    };
+    Ok(scanner.scan())
 }
 
 /// Physical memory, in bytes.
@@ -330,6 +338,21 @@ mod tests {
         // The first process of the system is never one of a normal user.
         assert!(processes.iter().any(|process| !process.same_user) || cfg!(target_os = "linux"));
         assert!(processes.windows(2).all(|pair| pair[0].pid < pair[1].pid));
+    }
+
+    #[test]
+    fn notices_processes_that_start_and_end() {
+        let is_listed = |pid: u32| processes().unwrap().iter().any(|p| p.pid == pid);
+        // Any program that waits for its input.
+        let mut child = std::process::Command::new(if cfg!(windows) { "cmd" } else { "cat" })
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        assert!(is_listed(child.id()));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(!is_listed(child.id()));
     }
 
     #[test]

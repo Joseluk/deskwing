@@ -157,6 +157,8 @@ export declare namespace system {
     constructor()
     /** Returns every process that is running now, ordered by identifier. */
     scan(): Array<system.ProcessInfo>
+    /** Like `scan()`, on another thread. */
+    scanAsync(): Promise<ProcessInfo[]>
   }
   /** Describes the processor. */
   export function cpu(): system.Cpu
@@ -239,8 +241,15 @@ export declare namespace system {
   }
   /** Lists the physical disks. Optical drives and disk images are left out. */
   export function physicalDisks(): Array<system.PhysicalDisk>
-  /** Returns every process that is running now, ordered by identifier. */
+  /**
+   * Returns every process that is running now, ordered by identifier. The first call takes longer
+   * than the rest.
+   *
+   * It takes some milliseconds of the thread that calls it. `processesAsync()` takes less.
+   */
   export function processes(): Array<system.ProcessInfo>
+  /** Like `processes()`, on another thread. */
+  export function processesAsync(): Promise<ProcessInfo[]>
   /** A running process. */
   export interface ProcessInfo {
     pid: number
@@ -267,8 +276,13 @@ export declare namespace system {
    *
    * A program that is found is running, and no more than that: many of them always run once they are
    * installed, also when nobody is connected. One that was given another name is missed.
+   *
+   * It lists the processes, which takes some milliseconds of the thread that calls it.
+   * `remoteToolsAsync()` does it on another one.
    */
   export function remoteTools(): Array<system.RemoteTool>
+  /** Like `remoteTools()`, on another thread. */
+  export function remoteToolsAsync(): Promise<RemoteTool[]>
 }
 
 export declare namespace windows {

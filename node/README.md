@@ -57,8 +57,8 @@ const image = await recorder.nextChange()
 // Windows, processes and the machine.
 console.log(windows.active(), windows.open().length)
 console.log(windows.hiddenFromCapture()) // on the screen, but not in a screenshot
-const scanner = new system.ProcessScanner() // cheaper than system.processes() when repeated
-console.log(scanner.scan().length, system.memory(), system.machine().isVirtual)
+console.log(system.memory(), system.machine().isVirtual)
+console.log((await system.processesAsync()).length) // on another thread
 console.log(system.physicalDisks().map((disk) => disk.model))
 console.log(system.isRemoteSession(), system.remoteTools().map((tool) => tool.name))
 console.log(capture.monitors().some((monitor) => monitor.screens > 1) ? 'duplicated' : 'not duplicated')
@@ -79,6 +79,10 @@ desktop.stop()
 - On macOS, sign it with the rest of the application, and declare why the application needs
   Input Monitoring and Screen Recording.
 - Call it from the main process. The listeners call back on the main thread without blocking it.
+- Everything answers in less than a millisecond, or on another thread, except for what lists the
+  processes and `system.physicalDisks()`. With 600 processes, `system.processes()` stops JavaScript
+  for some 20 ms, and `system.processesAsync()` for 1 ms. `remoteTools()` and
+  `ProcessScanner.scan()` have an `Async` version too.
 
 ## In a Wayland session
 
