@@ -147,11 +147,11 @@ thread.
 | --- | :---: | :---: | :---: | :---: | :---: |
 | Windows 11 | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Windows 10 | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Windows 7 | ❌ | ❌ | ✅ | ➖ | ✅ |
+| Windows 7 | ❌ ⁴ | ❌ | ✅ ⁴ | ➖ | ✅ |
 | Windows on arm64 | ✅ | ❌ | ➖ | ➖ | ➖ |
 | macOS 11 and later | ✅ | ✅ | ✅ | ✅ | ✅ |
-| macOS 10.14 and 10.15 | ❌ | ✅ | ✅ | ➖ | ✅ |
-| macOS 10.13 | ❌ | ❌ | ❌ | ➖ | ✅ |
+| macOS 10.14 and 10.15 | ➖ ⁵ | ✅ | ✅ | ➖ | ✅ |
+| macOS 10.13 | ➖ ⁵ | ❌ | ❌ | ➖ | ✅ |
 | Ubuntu 24.04 (X11) | ✅ | ✅ | ✅ ¹ | ✅ ¹ | ✅ |
 | Ubuntu 22.04, Debian 12 (X11) | ✅ | ❌ ² | ✅ ¹ | ✅ ¹ | ✅ |
 | Red Hat Enterprise Linux 8 (X11) | ✅ | ❌ ² | ✅ ¹ | ✅ ¹ | ✅ |
@@ -161,7 +161,11 @@ thread.
 ¹ Needs other programs installed: `xprop` and `xwininfo` for get-windows, ImageMagick or scrot
 for screenshot-desktop.<br>
 ² Its program needs glibc 2.38. deskwing needs 2.17.<br>
-³ Only the `system` module works.
+³ Only the `system` module works.<br>
+⁴ Programs built with current Rust need Windows 10. get-windows names Windows 7 in its
+documentation, but this version also asks for Node.js 18.18, which does not support Windows 7.<br>
+⁵ deskwing supports macOS 11 and later. The build for Intel may run on older versions, but nobody
+has tried it.
 
 The table comes from the documentation of each package and from the binaries it ships, not from a
 test on every system. It covers keyspy 1.1.1, get-windows 9.3.0, screenshot-desktop 1.15.4 and
