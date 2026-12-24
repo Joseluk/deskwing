@@ -25,12 +25,23 @@ include = [
 members = [".", "node"]
 
 [features]
-default = ["capture", "events", "input", "system", "windows"]
+default = ["capture", "events", "input", "system", "wayland", "windows"]
 capture = ["dep:fast_image_resize", "dep:jpeg-encoder", "dep:png"]
 events = ["windows"]
 input = []
 system = ["dep:sysinfo"]
 windows = []
+# Support for Wayland sessions on Linux. It changes nothing on other systems.
+wayland = [
+    "dep:futures-core",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:wayland-client",
+    "dep:wayland-protocols",
+    "dep:wayland-protocols-plasma",
+    "dep:wayland-protocols-wlr",
+    "dep:zbus",
+]
 
 [dependencies]
 fast_image_resize = { version = "6.2.0", optional = true }
@@ -74,8 +85,16 @@ libc = "0.2.192"
 objc2 = "0.6.5"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+futures-core = { version = "0.3.34", default-features = false, optional = true }
 libc = "0.2.192"
+serde = { version = "1.0.230", default-features = false, optional = true }
+serde_json = { version = "1.0.157", optional = true }
+wayland-client = { version = "0.31.15", optional = true }
+wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"], optional = true }
+wayland-protocols-plasma = { version = "0.3.12", features = ["client"], optional = true }
+wayland-protocols-wlr = { version = "0.3.12", features = ["client"], optional = true }
 x11rb = { version = "0.14.0", features = ["xinput", "xfixes", "randr"] }
+zbus = { version = "6.8.0", default-features = false, features = ["default-rt"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 x11rb = { version = "0.14.0", features = ["randr", "xtest"] }

@@ -1,14 +1,64 @@
-//! Screen capture by reading the root window of the X server.
+//! Screen capture by reading the root window of the X server. A Wayland session has its own way.
 
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, ImageOrder};
 
 use super::{Frame, Monitor};
-use crate::x11::{OrOther, connect};
+use crate::x11::{OrOther, connect, is_wayland};
 use crate::{Error, Result};
 
+#[cfg(feature = "wayland")]
+use super::wayland;
+
+/// What a session does without the `wayland` feature.
+#[cfg(not(feature = "wayland"))]
+mod wayland {
+    use super::{Error, Frame, Monitor, Result};
+
+    const ANSWER: Error = Error::Unsupported("deskwing was built without support for Wayland");
+
+    pub fn monitors() -> Result<Vec<Monitor>> {
+        Err(ANSWER)
+    }
+
+    pub fn capture(_: &Monitor) -> Result<Frame> {
+        Err(ANSWER)
+    }
+
+    pub fn capture_all(_: &[Monitor]) -> Result<Vec<Frame>> {
+        Err(ANSWER)
+    }
+
+    pub fn has_permission() -> bool {
+        false
+    }
+
+    pub fn request_permission() -> bool {
+        false
+    }
+}
+
+/// Takes one screenshot of the whole desktop where that is all there is.
+pub fn capture_all(monitors: &[Monitor]) -> Result<Vec<Frame>> {
+    if is_wayland() {
+        return wayland::capture_all(monitors);
+    }
+    monitors.iter().map(capture).collect()
+}
+
+pub fn has_permission() -> bool {
+    !is_wayland() || wayland::has_permission()
+}
+
+pub fn request_permission() -> bool {
+    !is_wayland() || wayland::request_permission()
+}
+
 pub fn monitors() -> Result<Vec<Monitor>> {
+    if is_wayland() {
+        return wayland::monitors();
+    }
     let (conn, screen) = connect()?;
     let screen = &conn.setup().roots[screen];
 
@@ -59,6 +109,9 @@ pub fn monitors() -> Result<Vec<Monitor>> {
 }
 
 pub fn capture(monitor: &Monitor) -> Result<Frame> {
+    if is_wayland() {
+        return wayland::capture(monitor);
+    }
     let (conn, screen) = connect()?;
     let setup = conn.setup();
     let screen = &setup.roots[screen];

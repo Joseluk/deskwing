@@ -1,5 +1,5 @@
 //! Clipboard changes through XFIXES and active-window changes through the properties that
-//! the window manager publishes on the root window.
+//! the window manager publishes on the root window. A Wayland session has its own ways.
 
 use std::io::Write;
 
@@ -14,8 +14,18 @@ use x11rb::protocol::xproto::{
 use super::{ClipboardContent, Event, Handler, Options};
 use crate::listener::{Ready, Stop};
 use crate::windows::platform::Desktop;
+#[cfg(feature = "wayland")]
+use crate::x11::is_wayland;
 use crate::x11::{OrOther, pump};
 use crate::{Error, Result};
+
+/// Adds what the format called `name` means.
+pub(super) fn add_format(content: &mut ClipboardContent, name: &str) {
+    content.text |=
+        matches!(name, "UTF8_STRING" | "STRING" | "TEXT") || name.starts_with("text/plain");
+    content.image |= name.starts_with("image/");
+    content.files |= matches!(name, "text/uri-list" | "x-special/gnome-copied-files");
+}
 
 /// What the clipboard part of the listener needs.
 struct Clipboard {
@@ -95,14 +105,7 @@ impl Clipboard {
         let mut content = ClipboardContent::default();
         for cookie in cookies {
             let Ok(reply) = cookie.reply() else { continue };
-            let name = String::from_utf8_lossy(&reply.name);
-            content.text |= matches!(name.as_ref(), "UTF8_STRING" | "STRING" | "TEXT")
-                || name.starts_with("text/plain");
-            content.image |= name.starts_with("image/");
-            content.files |= matches!(
-                name.as_ref(),
-                "text/uri-list" | "x-special/gnome-copied-files"
-            );
+            add_format(&mut content, &String::from_utf8_lossy(&reply.name));
         }
         content
     }
@@ -147,9 +150,23 @@ impl Active {
     }
 }
 
-pub fn run(options: Options, mut handler: Handler, ready: Ready) {
+pub fn run(options: Options, handler: Handler, ready: Ready) {
+    #[cfg(feature = "wayland")]
+    if is_wayland() {
+        return super::wayland::run(options, handler, ready);
+    }
+    run_on(Desktop::connect(), options, handler, ready);
+}
+
+/// Listens to the X server that `desktop` is connected to.
+pub(super) fn run_on(
+    desktop: Result<Desktop>,
+    options: Options,
+    mut handler: Handler,
+    ready: Ready,
+) {
     let listening = (|| -> Result<_> {
-        let desktop = Desktop::connect()?;
+        let desktop = desktop?;
         let clipboard = if options.clipboard {
             Some(Clipboard::open(&desktop)?)
         } else {
@@ -238,4 +255,31 @@ pub fn run(options: Options, mut handler: Handler, ready: Ready) {
         }
         Ok(())
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_what_the_formats_mean() {
+        let content = |names: &[&str]| {
+            let mut content = ClipboardContent::default();
+            names.iter().for_each(|name| add_format(&mut content, name));
+            (content.text, content.image, content.files)
+        };
+        assert_eq!(
+            content(&["TARGETS", "text/plain;charset=utf-8"]),
+            (true, false, false)
+        );
+        assert_eq!(
+            content(&["image/png", "SAVE_TARGETS"]),
+            (false, true, false)
+        );
+        assert_eq!(
+            content(&["text/uri-list", "UTF8_STRING"]),
+            (true, false, true)
+        );
+        assert_eq!(content(&["TARGETS"]), (false, false, false));
+    }
 }

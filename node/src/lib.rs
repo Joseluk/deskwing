@@ -309,6 +309,25 @@ impl From<deskwing::windows::Window> for WindowInfo {
     }
 }
 
+/// Whether the system tells this program about every window. It is `false` on macOS without the
+/// Screen Recording permission, when titles are missing, and on GNOME with Wayland while the
+/// accessibility of the desktop is off, when browsers, Electron and Qt applications are missing.
+#[napi(namespace = "windows", js_name = "hasPermission")]
+pub fn windows_has_permission() -> bool {
+    deskwing::windows::has_permission()
+}
+
+/// Gets this program to see every window, and returns whether it does now.
+///
+/// macOS asks the user. GNOME does not ask: this switches on the accessibility of the desktop, a
+/// setting of the user that stays on and that lets every program of the session read what the
+/// others show. Tell the user before you call it. Browsers based on Chromium notice when they
+/// start again.
+#[napi(namespace = "windows", js_name = "requestPermission")]
+pub fn windows_request_permission() -> bool {
+    deskwing::windows::request_permission()
+}
+
 /// Returns the window that has the keyboard focus, or `null` when no window has it.
 #[napi(namespace = "windows")]
 pub fn active() -> Result<Option<WindowInfo>> {
@@ -358,7 +377,8 @@ fn key_name(key: deskwing::input::Key) -> String {
     }
 }
 
-/// Whether the system lets this program listen to the keyboard. Only macOS asks the user for it.
+/// Whether the system lets this program listen to the keyboard. On macOS it depends on the user,
+/// and in a Wayland session on being a member of the group `input`.
 #[napi(namespace = "input", js_name = "hasPermission")]
 pub fn input_has_permission() -> bool {
     deskwing::input::has_permission()
@@ -512,7 +532,8 @@ pub struct MonitorInfo {
     pub screens: u32,
 }
 
-/// Whether the system lets this program see the screen. Only macOS asks the user for it.
+/// Whether the system lets this program see the screen without asking the user. macOS asks, and
+/// so do GNOME and KDE Plasma in a Wayland session.
 ///
 /// Without the permission, macOS gives screenshots with only the wallpaper and this program's
 /// own windows, and leaves out the titles of other applications' windows.
@@ -521,11 +542,33 @@ pub fn capture_has_permission() -> bool {
     deskwing::capture::has_permission()
 }
 
-/// Asks the user for the permission to see the screen, and returns whether it is granted.
-/// macOS shows its question once.
-#[napi(namespace = "capture", js_name = "requestPermission")]
-pub fn capture_request_permission() -> bool {
-    deskwing::capture::request_permission()
+/// Asks the user for the permission to see the screen, and resolves to whether it is granted.
+///
+/// macOS shows its question once. In a Wayland session on GNOME or KDE Plasma this waits until
+/// the user answers. A user who refuses is not asked again.
+#[napi(
+    namespace = "capture",
+    js_name = "requestPermission",
+    ts_return_type = "Promise<boolean>"
+)]
+pub fn capture_request_permission() -> AsyncTask<PermissionTask> {
+    AsyncTask::new(PermissionTask)
+}
+
+/// Waits for the user away from the JavaScript thread.
+pub struct PermissionTask;
+
+impl Task for PermissionTask {
+    type Output = bool;
+    type JsValue = bool;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(deskwing::capture::request_permission())
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output)
+    }
 }
 
 /// Lists the monitors, left to right and then top to bottom.

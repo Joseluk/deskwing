@@ -14,6 +14,7 @@ use core_graphics::event::{
 
 use super::{Handler, Key, Raw, side};
 use crate::Error;
+use crate::access::HEAR_THE_KEYBOARD;
 use crate::listener::{Ready, Stop};
 
 /// The modifier keys: key code, the bit of the event flags that says that this very key is
@@ -33,20 +34,12 @@ const MODIFIERS: [(u32, u64, u64, u8); 8] = [
 const SIDED_BITS: u64 = 0x207F;
 const CAPS_LOCK: (u32, u64) = (57, 0x0001_0000);
 
-#[link(name = "CoreGraphics", kind = "framework")]
-unsafe extern "C" {
-    fn CGPreflightListenEventAccess() -> bool;
-    fn CGRequestListenEventAccess() -> bool;
-}
-
 pub fn has_permission() -> bool {
-    // SAFETY: the call takes no arguments and only looks.
-    unsafe { CGPreflightListenEventAccess() }
+    HEAR_THE_KEYBOARD.is_granted()
 }
 
 pub fn request_permission() -> bool {
-    // SAFETY: the call takes no arguments.
-    unsafe { CGRequestListenEventAccess() }
+    HEAR_THE_KEYBOARD.request()
 }
 
 pub fn run(handler: Handler, ready: Ready) {

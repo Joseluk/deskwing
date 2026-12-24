@@ -16,8 +16,13 @@
 //!
 //! - **macOS** hides the titles of other applications' windows until the user grants the
 //!   Screen Recording permission. Without it, `title` is empty.
-//! - **Linux** needs an X11 session and a window manager that follows EWMH. On Wayland these
-//!   calls return [`Error::Unsupported`](crate::Error::Unsupported).
+//! - **Linux**, in an X11 session, needs a window manager that follows EWMH.
+//! - **Linux**, in a Wayland session, depends on the desktop. Sway, Hyprland and KDE Plasma tell
+//!   everything. On GNOME the windows come from XWayland and from the accessibility service: see
+//!   [`has_permission`]. Windows of the second kind have no `bounds`, and those of the calling
+//!   program are missing, because an application cannot ask itself while it waits. Compositors that only have
+//!   the protocol for task bars do not tell the process, so `pid` is 0 and `process_name` is what
+//!   the application calls itself.
 
 use std::path::PathBuf;
 
@@ -34,6 +39,8 @@ pub(crate) mod platform;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 pub(crate) mod platform;
+#[cfg(all(target_os = "linux", feature = "wayland"))]
+pub(crate) mod wayland;
 
 #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub(crate) mod platform {
@@ -65,11 +72,12 @@ pub struct Bounds {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Window {
-    /// The identifier the system gives the window. It is only meaningful while the window exists.
+    /// A number that tells the window from the others. It is the identifier that the system gives
+    /// it, where there is one, and it is only meaningful while the window exists.
     pub id: u64,
     /// The title of the window.
     pub title: String,
-    /// The process that owns the window.
+    /// The process that owns the window, or 0 when the desktop does not tell.
     pub pid: u32,
     /// The name of that process: the file name of its executable on Windows and Linux
     /// (`chrome.exe`, `firefox`), the name of the application on macOS (`Google Chrome`).
@@ -82,6 +90,32 @@ pub struct Window {
     pub path: Option<PathBuf>,
     /// Where the window is.
     pub bounds: Bounds,
+}
+
+/// Whether the system tells this program about every window.
+///
+/// The answer is `false` in two cases. On macOS, while the user has not granted the Screen
+/// Recording permission, titles are missing. On GNOME with Wayland, while the accessibility of the
+/// desktop is off, only the windows of GTK applications and of those that use X11 are there:
+/// browsers, Electron and Qt applications are missing.
+pub fn has_permission() -> bool {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    return platform::has_permission();
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    true
+}
+
+/// Gets this program to see every window, and returns whether it does now.
+///
+/// macOS asks the user. GNOME does not ask: this switches on the accessibility of the desktop, a
+/// setting of the user that stays on and that lets every program of the session read what the
+/// others show. Tell the user before you call it. Browsers based on Chromium notice when they
+/// start again.
+pub fn request_permission() -> bool {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    return platform::request_permission();
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    true
 }
 
 /// Returns the window that has the keyboard focus, or `None` when no window has it.
@@ -101,14 +135,24 @@ pub fn open() -> Result<Vec<Window>> {
 mod tests {
     use super::*;
 
+    /// Some Wayland desktops do not tell the process, but then they tell the application.
+    fn knows_the_process(window: &Window) -> bool {
+        window.pid != 0 || (cfg!(target_os = "linux") && !window.process_name.is_empty())
+    }
+
     #[test]
     fn lists_windows_that_belong_to_processes() {
         if crate::tests::expect_no_desktop(open()) {
             return;
         }
         for window in open().unwrap() {
-            assert_ne!(window.pid, 0, "{window:?}");
+            assert!(knows_the_process(&window), "{window:?}");
         }
+    }
+
+    #[test]
+    fn asking_about_the_permission_changes_nothing() {
+        assert_eq!(has_permission(), has_permission());
     }
 
     #[test]
@@ -117,7 +161,7 @@ mod tests {
             return;
         }
         if let Some(window) = active().unwrap() {
-            assert_ne!(window.pid, 0, "{window:?}");
+            assert!(knows_the_process(&window), "{window:?}");
         }
     }
 }

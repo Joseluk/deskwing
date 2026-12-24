@@ -3,13 +3,13 @@
 //! ScreenCaptureKit is the newer way, but linking it keeps a program from starting on
 //! macOS 11. These calls are deprecated and still work on current versions.
 
-use core_graphics::access::ScreenCaptureAccess;
 use core_graphics::display::{CGDisplay, CGDisplayMirrorsDisplay};
 use core_graphics::window::{
     create_image, kCGNullWindowID, kCGWindowImageDefault, kCGWindowListOptionAll,
 };
 
 use super::{Frame, Monitor};
+use crate::access::SEE_THE_SCREEN;
 use crate::{Error, Result};
 
 #[link(name = "CoreGraphics", kind = "framework")]
@@ -18,11 +18,11 @@ unsafe extern "C" {
 }
 
 pub fn has_permission() -> bool {
-    ScreenCaptureAccess.preflight()
+    SEE_THE_SCREEN.is_granted()
 }
 
 pub fn request_permission() -> bool {
-    ScreenCaptureAccess.request()
+    SEE_THE_SCREEN.request()
 }
 
 /// The display that `id` mirrors, if it does.

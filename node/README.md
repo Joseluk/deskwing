@@ -57,8 +57,8 @@ console.log(scanner.scan().length, system.memory(), system.machine().isVirtual)
 console.log(system.physicalDisks().map((disk) => disk.model))
 console.log(capture.monitors().some((monitor) => monitor.screens > 1) ? 'duplicated' : 'not duplicated')
 
-// macOS asks the user before a program can see the screen or the keyboard.
-if (!capture.hasPermission()) capture.requestPermission()
+// macOS, and some Wayland desktops, ask the user before a program can see the screen.
+if (!capture.hasPermission()) await capture.requestPermission()
 
 // Stop the listeners when you are done. Keep a reference to them until then.
 keys.stop()
@@ -73,6 +73,20 @@ desktop.stop()
 - On macOS, sign it with the rest of the application, and declare why the application needs
   Input Monitoring and Screen Recording.
 - Call it from the main process. The listeners call back on the main thread without blocking it.
+
+## In a Wayland session
+
+What works depends on the desktop: [this table](https://github.com/Joseluk/deskwing#wayland) says
+what. On GNOME, which Ubuntu uses, look at two things when your application starts:
+
+- `capture.hasPermission()`. If it is `false`, `capture.requestPermission()` makes GNOME ask. A
+  user who refuses is not asked again.
+- `windows.hasPermission()`. While it is `false`, browsers, Electron and Qt applications are missing
+  from `windows` and from the events. `windows.requestPermission()` switches on the accessibility of
+  the desktop. GNOME does not ask, so tell the user what it means. Browsers based on Chromium notice
+  when they start again.
+
+Electron takes Wayland or X11 on its own. deskwing works with both.
 
 ## Test live copy events on macOS
 

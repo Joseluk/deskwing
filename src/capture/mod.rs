@@ -1,8 +1,8 @@
 //! Screenshots of every monitor, and what is usually done with them next: scale them down,
 //! join them and encode them.
 //!
-//! All of it happens in memory and in native code. No screenshot tool is started and no
-//! temporary file is written.
+//! All of it happens in memory and in native code. No screenshot tool is started and deskwing
+//! writes no temporary file.
 //!
 //! ```no_run
 //! use deskwing::capture;
@@ -19,7 +19,10 @@
 //! # Platform notes
 //!
 //! - **macOS** needs the Screen Recording permission.
-//! - **Linux** needs an X11 session.
+//! - **Linux**, in a Wayland session: Sway, Hyprland, COSMIC and others give their pixels to any
+//!   application. On GNOME and KDE Plasma the desktop asks the user, and takes one screenshot of
+//!   everything, so [`capture_all`] is faster than capturing monitor by monitor. Positions are in
+//!   the units of the desktop, which are larger than a pixel on a scaled monitor.
 
 use fast_image_resize as fir;
 
@@ -36,6 +39,10 @@ mod platform;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod platform;
+#[cfg(all(target_os = "linux", feature = "wayland"))]
+mod portal;
+#[cfg(all(target_os = "linux", feature = "wayland"))]
+mod wayland;
 
 #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 mod platform {
@@ -77,7 +84,7 @@ pub struct Monitor {
     pub height: u32,
     /// How much the system scales the interface on this monitor: 1.0 at 100 %, 1.5 at 150 %.
     pub scale_factor: f32,
-    /// Whether this is the main monitor.
+    /// Whether this is the main monitor. No monitor is, on Wayland desktops that have none.
     pub is_primary: bool,
     /// How many physical screens show it: 1, or more when they are duplicated.
     pub screens: u32,
@@ -126,15 +133,15 @@ fn join_mirrors(listed: Vec<Monitor>) -> Vec<Monitor> {
     joined
 }
 
-/// Whether the system lets this program see the screen. Only macOS asks the user for it;
-/// elsewhere the answer is always `true`.
+/// Whether the system lets this program see the screen without asking the user. macOS asks, and
+/// so do GNOME and KDE Plasma in a Wayland session; elsewhere the answer is always `true`.
 ///
 /// Without the permission, macOS does not fail: it gives screenshots with only the wallpaper and
 /// this program's own windows, and leaves out the titles of other applications' windows.
 pub fn has_permission() -> bool {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     return platform::has_permission();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     true
 }
 
@@ -142,16 +149,25 @@ pub fn has_permission() -> bool {
 ///
 /// macOS shows its question once. After that, only the user can change the answer, in the
 /// system settings, and the program has to start again to notice.
+///
+/// In a Wayland session on GNOME or KDE Plasma this waits until the user answers, so do not call
+/// it from a thread that draws. The desktop remembers the answer when the program was started
+/// from a menu entry (`.desktop` file). If not, the answer counts for every program without one. A
+/// user who refuses is not asked again: only they can change it, in the settings of the desktop.
 pub fn request_permission() -> bool {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     return platform::request_permission();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     true
 }
 
 /// Takes a screenshot of every monitor, in the order of [`monitors`].
 pub fn capture_all() -> Result<Vec<Frame>> {
-    monitors()?.iter().map(Monitor::capture).collect()
+    let monitors = monitors()?;
+    #[cfg(target_os = "linux")]
+    return platform::capture_all(&monitors);
+    #[cfg(not(target_os = "linux"))]
+    monitors.iter().map(Monitor::capture).collect()
 }
 
 /// An image in memory: rows of pixels, top to bottom, four bytes per pixel (red, green, blue
@@ -350,7 +366,7 @@ mod tests {
 
     #[test]
     fn asking_about_the_permission_does_not_ask_the_user() {
-        assert!(has_permission() || cfg!(target_os = "macos"));
+        assert!(has_permission() || cfg!(not(windows)));
     }
 
     #[test]
@@ -412,6 +428,10 @@ mod tests {
         };
         for monitor in monitors {
             assert!(monitor.screens >= 1);
+            // On some desktops a screenshot would ask whoever runs the tests.
+            if cfg!(target_os = "linux") && !has_permission() {
+                continue;
+            }
             match monitor.capture() {
                 Ok(frame) => {
                     assert_eq!(
