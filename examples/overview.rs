@@ -38,6 +38,10 @@ fn main() -> deskwing::Result<()> {
         );
     }
     println!("processes {}", system::processes()?.len());
+    for used in system::camera_and_microphone_use()? {
+        let who = used.process_name.as_deref().unwrap_or("someone");
+        println!("in use    {:?} by {who} {:?}", used.device, used.pids);
+    }
     println!("remote    {:?}", system::is_remote_session());
     for tool in system::remote_tools()? {
         println!("remote    {} {:?}", tool.name, tool.pids);

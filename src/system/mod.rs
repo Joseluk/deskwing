@@ -13,6 +13,7 @@
 //! # }
 //! ```
 
+mod devices;
 mod disks;
 mod machine;
 mod remote;
@@ -26,6 +27,7 @@ use sysinfo::{
     System, UpdateKind,
 };
 
+pub use devices::{DeviceUse, RecordingDevice, camera_and_microphone_use};
 pub use disks::{PhysicalDisk, physical_disks};
 pub use machine::{Machine, machine};
 pub use remote::{RemoteTool, is_remote_session, remote_tools, remote_tools_among};

@@ -160,6 +160,13 @@ export declare namespace system {
     /** Like `scan()`, on another thread. */
     scanAsync(): Promise<ProcessInfo[]>
   }
+  /**
+   * Tells which programs use the camera or the microphone now. It includes this one, if it does.
+   *
+   * It only looks: it does not open the devices, and their light stays off. On Linux, who uses the
+   * microphone is mostly PipeWire or PulseAudio, in the name of another program.
+   */
+  export function cameraAndMicrophoneUse(): Promise<DeviceUse[]>
   /** Describes the processor. */
   export function cpu(): system.Cpu
   /** The processor. */
@@ -171,6 +178,18 @@ export declare namespace system {
     frequencyMhz: number
     /** Such as `x86_64` or `arm64`. */
     arch: string
+  }
+  /** A program that uses the camera or the microphone now. */
+  export interface DeviceUse {
+    device: 'camera' | 'microphone'
+    /**
+     * The name of its process. Missing when the system says that the device is in use, but not
+     * by whom, as macOS does for the camera.
+     */
+    processName?: string
+    /** The full path of its executable. */
+    path?: string
+    pids: Array<number>
   }
   /** A mounted volume. */
   export interface Disk {

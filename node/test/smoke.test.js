@@ -36,6 +36,13 @@ test('system lists processes on another thread', async () => {
   assert.deepEqual(await system.remoteToolsAsync(), system.remoteTools())
 })
 
+test('system tells who uses the camera and the microphone', async () => {
+  for (const used of await system.cameraAndMicrophoneUse()) {
+    assert.ok(['camera', 'microphone'].includes(used.device))
+    assert.equal(used.processName === undefined, used.pids.length === 0)
+  }
+})
+
 test('system describes the machine', () => {
   const memory = system.memory()
   assert.ok(memory.total > 0)
