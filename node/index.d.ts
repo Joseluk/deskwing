@@ -16,6 +16,15 @@ export declare class Listener {
 }
 
 export declare namespace capture {
+  /** Takes screenshots of the whole desktop, and leaves out those that show nothing new. */
+  export class Recorder {
+    constructor(options?: capture.RecorderOptions | undefined | null)
+    /**
+     * Captures every monitor, joined side by side in one image. Resolves to `null` if the
+     * desktop looks like in the last image that this gave. Nothing is scaled or encoded then.
+     */
+    nextChange(): Promise<Buffer | null>
+  }
   /** Takes a screenshot of every monitor and returns one encoded image for each. */
   export function all(options?: capture.EncodeOptions | undefined | null): Promise<Buffer[]>
   /** Takes a screenshot of every monitor and returns them joined side by side, encoded. */
@@ -57,6 +66,16 @@ export declare namespace capture {
   }
   /** Lists the monitors, left to right and then top to bottom. */
   export function monitors(): Array<capture.MonitorInfo>
+  /** How a `Recorder` works. */
+  export interface RecorderOptions {
+    /**
+     * How much of the desktop has to change to count, from 0 to 1. With 0, the default, any
+     * pixel counts, and that includes the clock of the task bar.
+     */
+    leastChange?: number
+    /** How to scale and encode the screenshots, as in `desktop()`. */
+    encode?: capture.EncodeOptions
+  }
   /**
    * Asks the user for the permission to see the screen, and resolves to whether it is granted.
    *

@@ -26,8 +26,11 @@
 
 mod jpeg;
 mod parallel;
+mod recorder;
 
 use fast_image_resize as fir;
+
+pub use recorder::{Fingerprint, Recorder};
 
 use crate::{Error, Result};
 
@@ -180,13 +183,12 @@ pub fn capture_all_fitting(max_width: u32) -> Result<Vec<Frame>> {
 }
 
 /// Takes a screenshot of every monitor and does `finish` with it, all at the same time.
-fn capture_each(finish: impl Fn(Frame) -> Result<Frame> + Sync) -> Result<Vec<Frame>> {
+fn capture_each<T: Send>(finish: impl Fn(Frame) -> Result<T> + Sync) -> Result<Vec<T>> {
     let monitors = monitors()?;
     // On some desktops of Linux one screenshot has every monitor.
     #[cfg(target_os = "linux")]
-    return platform::capture_all(&monitors)?
+    return parallel::each_owned(platform::capture_all(&monitors)?, finish)
         .into_iter()
-        .map(finish)
         .collect();
     #[cfg(not(target_os = "linux"))]
     parallel::each(&monitors, |monitor| monitor.capture().and_then(&finish))

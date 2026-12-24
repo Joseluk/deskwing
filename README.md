@@ -56,7 +56,7 @@ use deskwing::{capture, events, input, system, windows};
 | [`input`](src/input/) | Listens for keys and shortcuts anywhere on the desktop. It only observes: it cannot block, change or delay a key. |
 | [`events`](src/events/) | Reports when the clipboard or the active window changes, when it happens. |
 | [`windows`](src/windows/) | Lists the open windows and the one in front, with the process that owns each. Finds the windows that [hide from screenshots](#windows-that-hide-from-screenshots). |
-| [`capture`](src/capture/) | Lists the monitors and tells which are duplicated. Takes a screenshot of each, and scales, joins and encodes them as JPEG or PNG. |
+| [`capture`](src/capture/) | Lists the monitors and tells which are duplicated. Takes a screenshot of each, and scales, joins and encodes them as JPEG or PNG. [Skips](#screenshots-only-when-something-changed) the ones that show nothing new. |
 | [`system`](src/system/) | Lists the processes and describes the memory, processor, system, physical disks, volumes and machine. |
 
 Each module is a Cargo feature of the same name. All are on by default.
@@ -139,6 +139,16 @@ thread.
   `has_permission` and a `request_permission`. Check the first before you capture: without the
   permission, macOS gives an image with only the wallpaper and your own windows, not an error.
 - **Linux with Wayland** is different on each desktop. See [below](#wayland).
+
+### Screenshots only when something changed
+
+`capture::Recorder` takes screenshots of the desktop and gives only those that show something new, so
+that a program does not encode, send and keep the same image again and again. You say how much of the
+desktop has to change to count.
+
+It compares squares of 32 by 32 pixels, which takes 2.5 ms for the three monitors of the
+[benchmarks](#benchmarks). It remembers 8 bytes for each square, not the image. A screenshot is
+compared with the last one that it gave, so that small changes add up.
 
 ### Windows that hide from screenshots
 

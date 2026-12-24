@@ -50,6 +50,10 @@ const desktop = events.listen({ clipboard: true, activeWindow: true }, (event) =
 const whole = await capture.desktop({ monitorMaxWidth: 1280, quality: 85 })
 const each = await capture.all({ format: 'png' })
 
+// The same image twice is of no use. This gives `null` when less than 0.5 % of the desktop changed.
+const recorder = new capture.Recorder({ leastChange: 0.005, encode: { monitorMaxWidth: 1280 } })
+const image = await recorder.nextChange()
+
 // Windows, processes and the machine.
 console.log(windows.active(), windows.open().length)
 console.log(windows.hiddenFromCapture()) // on the screen, but not in a screenshot
