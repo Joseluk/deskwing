@@ -57,7 +57,7 @@ use deskwing::{capture, events, input, system, windows};
 | [`events`](src/events/) | Reports when the clipboard or the active window changes, when it happens. |
 | [`windows`](src/windows/) | Lists the open windows and the one in front, with the process that owns each. Finds the windows that [hide from screenshots](#windows-that-hide-from-screenshots). |
 | [`capture`](src/capture/) | Lists the monitors and tells which are duplicated. Takes a screenshot of each, and scales, joins and encodes them as JPEG or PNG. [Skips](#screenshots-only-when-something-changed) the ones that show nothing new. |
-| [`system`](src/system/) | Lists the processes and describes the memory, processor, system, physical disks, volumes and machine. Finds signs of [remote access](#remote-access). |
+| [`system`](src/system/) | Lists the processes and describes the memory, processor, system, physical disks, volumes and machine. Finds signs of [remote access](#remote-access), and who uses the [camera and the microphone](#camera-and-microphone). |
 
 Each module is a Cargo feature of the same name. All are on by default.
 
@@ -187,6 +187,16 @@ nothing by itself.
 The second one says that a program runs, not that someone is connected: many always run once they are
 installed. It goes by the names of the processes, most of them from
 [LOLRMM](https://github.com/magicsword-io/LOLRMM), so it misses a program that was renamed.
+
+### Camera and microphone
+
+`system::camera_and_microphone_use` tells which programs use them now. It only looks: it does not
+open the devices.
+
+| | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| Camera | The program | That someone does | The program, if it is of the same user |
+| Microphone | The program | The program, from 14.2 on | Mostly PipeWire, in the name of another |
 
 ### Supported systems
 

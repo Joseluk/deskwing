@@ -60,6 +60,7 @@ console.log(windows.hiddenFromCapture()) // on the screen, but not in a screensh
 console.log(system.memory(), system.machine().isVirtual)
 console.log((await system.processesAsync()).length) // on another thread
 console.log(system.physicalDisks().map((disk) => disk.model))
+console.log(await system.cameraAndMicrophoneUse()) // who uses them now
 console.log(system.isRemoteSession(), system.remoteTools().map((tool) => tool.name))
 console.log(capture.monitors().some((monitor) => monitor.screens > 1) ? 'duplicated' : 'not duplicated')
 

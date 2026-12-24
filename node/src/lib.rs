@@ -202,6 +202,56 @@ pub fn is_remote_session() -> Option<bool> {
     deskwing::system::is_remote_session()
 }
 
+/// A program that uses the camera or the microphone now.
+#[napi(object, namespace = "system")]
+pub struct DeviceUse {
+    #[napi(ts_type = "'camera' | 'microphone'")]
+    pub device: String,
+    /// The name of its process. Missing when the system says that the device is in use, but not
+    /// by whom, as macOS does for the camera.
+    pub process_name: Option<String>,
+    /// The full path of its executable.
+    pub path: Option<String>,
+    pub pids: Vec<u32>,
+}
+
+/// Tells which programs use the camera or the microphone now. It includes this one, if it does.
+///
+/// It only looks: it does not open the devices, and their light stays off. On Linux, who uses the
+/// microphone is mostly PipeWire or PulseAudio, in the name of another program.
+#[napi(namespace = "system", ts_return_type = "Promise<DeviceUse[]>")]
+pub fn camera_and_microphone_use() -> AsyncTask<DeviceUseTask> {
+    AsyncTask::new(DeviceUseTask)
+}
+
+/// Looks for who uses the devices away from the JavaScript thread.
+pub struct DeviceUseTask;
+
+impl Task for DeviceUseTask {
+    type Output = Vec<deskwing::system::DeviceUse>;
+    type JsValue = Vec<DeviceUse>;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        deskwing::system::camera_and_microphone_use().map_err(to_js_error)
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output
+            .into_iter()
+            .map(|used| DeviceUse {
+                device: match used.device {
+                    deskwing::system::RecordingDevice::Camera => "camera",
+                    _ => "microphone",
+                }
+                .to_owned(),
+                process_name: used.process_name,
+                path: path_text(used.path),
+                pids: used.pids,
+            })
+            .collect())
+    }
+}
+
 /// Physical memory, in bytes.
 #[napi(object, namespace = "system")]
 pub struct Memory {
