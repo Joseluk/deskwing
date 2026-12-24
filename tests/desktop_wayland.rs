@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 
 use deskwing::events::{self, ClipboardContent, Event, Options};
 use deskwing::windows::Window;
-use deskwing::{capture, windows};
+use deskwing::{Error, capture, windows};
 
 /// When set, this process is the child, and the session is the one of the test.
 const CHILD_VARIABLE: &str = "DESKWING_OWN_SESSION";
@@ -226,6 +226,22 @@ fn copy(kind: &str, data: &[u8]) {
         .unwrap();
     child.stdin.take().unwrap().write_all(data).unwrap();
     child.wait().unwrap();
+}
+
+/// Writes down what the user answered about screenshots, as the portal does.
+fn remember_answer(answer: &str) {
+    let store = "org.freedesktop.impl.portal.PermissionStore";
+    let status = Command::new("gdbus")
+        .args(["call", "--session", "--dest", store])
+        .args([
+            "--object-path",
+            "/org/freedesktop/impl/portal/PermissionStore",
+        ])
+        .args(["--method", &format!("{store}.SetPermission")])
+        .args(["screenshot", "true", "screenshot", ""])
+        .arg(format!("['{answer}']"))
+        .status();
+    assert!(status.unwrap().success());
 }
 
 /// Waits for an event that `wanted` accepts, and returns what it gives.
@@ -436,6 +452,18 @@ fn gnome() {
         let monitors = capture::monitors().unwrap();
         assert!(monitors[0].is_primary && !monitors[1].is_primary);
         check_events(false);
+
+        // A refusal that GNOME remembers is told as such, and nobody is asked.
+        remember_answer("no");
+        assert!(!capture::has_permission());
+        let asked = Instant::now();
+        assert!(!capture::request_permission());
+        let refused = capture::capture_all();
+        assert!(
+            matches!(refused, Err(Error::PermissionDenied(_))),
+            "{refused:?}"
+        );
+        assert!(asked.elapsed() < Duration::from_secs(5));
 
         assert!(!windows::has_permission());
         assert!(windows::request_permission());

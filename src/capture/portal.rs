@@ -22,6 +22,9 @@ use crate::{Error, Result};
 const SERVICE: &str = "org.freedesktop.portal.Desktop";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 
+/// The status of a request that the user closed.
+const CANCELLED: u32 = 1;
+
 /// How long the user may take to answer.
 const THINKING: Duration = Duration::from_secs(120);
 
@@ -96,18 +99,17 @@ fn screenshot() -> Result<Frame> {
     };
     let body = answer.body();
     let (status, results): (u32, HashMap<String, OwnedVariant>) = body.deserialize().or_other()?;
-    match status {
-        0 => {}
-        1 => {
-            return Err(Error::PermissionDenied(
-                "the user did not allow the screenshot",
-            ));
-        }
-        _ => {
-            return Err(Error::Other(
-                "the desktop could not take the screenshot".into(),
-            ));
-        }
+    // The portal gives the same status for a refusal and for a failure, and none of its own for a
+    // refusal that it remembers. What it wrote down tells them apart.
+    if status == CANCELLED || (status != 0 && remembered_answer() == Some(false)) {
+        return Err(Error::PermissionDenied(
+            "the user did not allow the screenshot",
+        ));
+    }
+    if status != 0 {
+        return Err(Error::Other(
+            "the desktop could not take the screenshot".into(),
+        ));
     }
     let uri = results
         .get("uri")
@@ -213,15 +215,30 @@ fn cut_out(desktop: &Frame, monitor: &Monitor, everything: &[Monitor]) -> Result
 
 /// Whether the user has already allowed this program to take screenshots.
 pub fn has_permission() -> bool {
-    let Ok(session) = bus::session() else {
-        return false;
-    };
+    remembered_answer() == Some(true)
+}
+
+/// What the user answered, if the portal has asked already.
+fn remembered_answer() -> Option<bool> {
     let store = "org.freedesktop.impl.portal.PermissionStore";
     let path = "/org/freedesktop/impl/portal/PermissionStore";
     let body = &("screenshot", "screenshot", application_id());
-    bus::call(&session, store, path, store, "GetPermission", body)
-        .and_then(|reply| reply.body().deserialize::<Vec<String>>())
-        .is_ok_and(|answer| answer.first().is_some_and(|answer| answer == "yes"))
+    let reply = bus::call(
+        &bus::session().ok()?,
+        store,
+        path,
+        store,
+        "GetPermission",
+        body,
+    )
+    .ok()?;
+    let answer: Vec<String> = reply.body().deserialize().ok()?;
+    match answer.first()?.as_str() {
+        "yes" => Some(true),
+        "no" => Some(false),
+        // To ask each time is an answer too.
+        _ => None,
+    }
 }
 
 /// Takes a screenshot and throws it away, because that is what makes the portal ask.

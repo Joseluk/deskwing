@@ -186,8 +186,17 @@ what else to offer, and deskwing uses what there is:
 | Screenshots | 🔑 | 🔑 | ✅ | ✅ ¹ |
 | Keys and shortcuts | 🔑 ⁴ | 🔑 ⁴ | 🔑 ⁴ | 🔑 ⁴ |
 
-✅ works · 🔑 works after someone allows it. The desktop asks the user about screenshots once, and
-remembers the answer.
+✅ works · 🔑 works after someone allows it.
+
+The desktop asks the user about screenshots once, and remembers the answer. deskwing receives it:
+
+- `capture::request_permission` makes the desktop ask, waits, and returns `true` if the user accepted
+  and `false` if they refused.
+- `capture::has_permission` tells whether the user has accepted, and never asks.
+- A screenshot that the user refuses, now or earlier, fails with `Error::PermissionDenied`.
+
+After a refusal the desktop does not ask again, so explain why you need screenshots before you call
+`request_permission`.
 
 ¹ On compositors with the protocols of [wlroots](https://gitlab.freedesktop.org/wlroots/wlroots) or
 the ones that followed them, such as Hyprland, COSMIC and labwc. Of these, only labwc was tested.<br>
