@@ -154,6 +154,8 @@ pub fn has_permission() -> bool {
 /// it from a thread that draws. The desktop remembers the answer when the program was started
 /// from a menu entry (`.desktop` file). If not, the answer counts for every program without one. A
 /// user who refuses is not asked again: only they can change it, in the settings of the desktop.
+/// From then on this returns `false` at once, and screenshots fail with
+/// [`Error::PermissionDenied`].
 pub fn request_permission() -> bool {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     return platform::request_permission();

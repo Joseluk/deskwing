@@ -79,8 +79,10 @@ desktop.stop()
 What works depends on the desktop: [this table](https://github.com/Joseluk/deskwing#wayland) says
 what. On GNOME, which Ubuntu uses, look at two things when your application starts:
 
-- `capture.hasPermission()`. If it is `false`, `capture.requestPermission()` makes GNOME ask. A
-  user who refuses is not asked again.
+- `capture.hasPermission()`. If it is `false`, `capture.requestPermission()` makes GNOME ask, and
+  resolves to `true` if the user accepted and to `false` if they refused. GNOME does not ask again
+  after a refusal: `requestPermission()` resolves to `false` at once, and screenshots reject with a
+  message that starts with `permission denied`.
 - `windows.hasPermission()`. While it is `false`, browsers, Electron and Qt applications are missing
   from `windows` and from the events. `windows.requestPermission()` switches on the accessibility of
   the desktop. GNOME does not ask, so tell the user what it means. Browsers based on Chromium notice
