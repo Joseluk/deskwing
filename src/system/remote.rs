@@ -120,7 +120,7 @@ fn tool_called(process: &str) -> Option<&'static str> {
     };
     TOOLS
         .iter()
-        .find(|(_, patterns)| patterns.iter().any(|pattern| matches(pattern)))
+        .find(|(_, patterns)| patterns.iter().any(matches))
         .map(|(name, _)| *name)
 }
 
