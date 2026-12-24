@@ -66,15 +66,16 @@ remote = "org.gnome.Mutter.RemoteDesktop"
 bus_name = "org.freedesktop.DBus"
 wait("offer a keyboard", lambda: call(
     bus_name, "/", bus_name, "NameHasOwner", GLib.Variant("(s)", (remote,)))[0])
+def shell(code):
+    name = "org.gnome.Shell"
+    return call(name, "/org/gnome/Shell", name, "Eval", GLib.Variant("(s)", (code,)))[1]
+# A keyboard that comes while GNOME starts can keep it from finishing.
+wait("start", lambda: shell("Main.layoutManager._startingUp") == "false")
 path = call(remote, "/org/gnome/Mutter/RemoteDesktop", remote, "CreateSession")[0]
 session = remote + ".Session"
 call(remote, path, session, "Start")
 for down in (True, False):
     call(remote, path, session, "NotifyKeyboardKeycode", GLib.Variant("(ub)", (42, down)))
-def shell(code):
-    name = "org.gnome.Shell"
-    return call(name, "/org/gnome/Shell", name, "Eval", GLib.Variant("(s)", (code,)))[1]
-wait("start", lambda: shell("Main.layoutManager._startingUp") == "false")
 wait("leave the overview", lambda: shell(
     "Main.overview.hide(); Main.overview.visible") == "false")
 store = "org.freedesktop.impl.portal.PermissionStore"
@@ -400,7 +401,7 @@ fn gnome() {
                  for i in $(seq 300); do\n\
                  gdbus call --session -d org.gnome.Shell -o /org/gnome/Shell \
                  -m org.gnome.Shell.Eval 1 > /dev/null 2>&1 \
-                 && grep -q 'public X11 display' \"$XDG_RUNTIME_DIR/shell\" && break; sleep 0.1\n\
+                 && grep -q 'public X11 display' \"$XDG_RUNTIME_DIR/shell\" && break; kill -0 $shell || exit; sleep 0.1\n\
                  done\n\
                  export WAYLAND_DISPLAY=wayland-0\n\
                  export DISPLAY=$(grep -o 'public X11 display :[0-9]*' \"$XDG_RUNTIME_DIR/shell\" | grep -o ':.*')\n\
