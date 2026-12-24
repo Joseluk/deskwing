@@ -27,6 +27,15 @@ test('system keeps paths across scans', () => {
   assert.equal(first.path, second.path)
 })
 
+test('system lists processes on another thread', async () => {
+  const scanner = new system.ProcessScanner()
+  for (const processes of [await system.processesAsync(), await scanner.scanAsync()]) {
+    const me = processes.find((entry) => entry.pid === process.pid)
+    assert.ok(me?.path)
+  }
+  assert.deepEqual(await system.remoteToolsAsync(), system.remoteTools())
+})
+
 test('system describes the machine', () => {
   const memory = system.memory()
   assert.ok(memory.total > 0)

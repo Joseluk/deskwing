@@ -1,6 +1,6 @@
 //! Node.js bindings for deskwing. Each Rust module becomes a namespace of the package.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
@@ -64,17 +64,53 @@ impl From<deskwing::system::Process> for ProcessInfo {
     }
 }
 
-/// Returns every process that is running now, ordered by identifier.
+/// Returns every process that is running now, ordered by identifier. The first call takes longer
+/// than the rest.
+///
+/// It takes some milliseconds of the thread that calls it. `processesAsync()` takes less.
 #[napi(namespace = "system")]
 pub fn processes() -> Result<Vec<ProcessInfo>> {
     let processes = deskwing::system::processes().map_err(to_js_error)?;
     Ok(processes.into_iter().map(Into::into).collect())
 }
 
+/// Like `processes()`, on another thread.
+#[napi(namespace = "system", ts_return_type = "Promise<ProcessInfo[]>")]
+pub fn processes_async() -> AsyncTask<ProcessesTask> {
+    AsyncTask::new(ProcessesTask { scanner: None })
+}
+
+/// Lists processes away from the JavaScript thread.
+pub struct ProcessesTask {
+    /// Who lists them, unless it is the scanner that every call shares.
+    scanner: Option<Arc<Mutex<deskwing::system::ProcessScanner>>>,
+}
+
+impl Task for ProcessesTask {
+    type Output = Vec<deskwing::system::Process>;
+    type JsValue = Vec<ProcessInfo>;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        match &self.scanner {
+            Some(scanner) => Ok(locked(scanner).scan()),
+            None => deskwing::system::processes().map_err(to_js_error),
+        }
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.into_iter().map(Into::into).collect())
+    }
+}
+
+/// Locks what a task shares with the object that started it.
+fn locked<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Lists processes again and again. Later scans are cheaper than the first one.
 #[napi(namespace = "system")]
 pub struct ProcessScanner {
-    inner: deskwing::system::ProcessScanner,
+    inner: Arc<Mutex<deskwing::system::ProcessScanner>>,
 }
 
 #[napi(namespace = "system")]
@@ -82,14 +118,25 @@ impl ProcessScanner {
     #[napi(constructor)]
     pub fn new() -> Result<Self> {
         Ok(Self {
-            inner: deskwing::system::ProcessScanner::new().map_err(to_js_error)?,
+            inner: Arc::new(Mutex::new(
+                deskwing::system::ProcessScanner::new().map_err(to_js_error)?,
+            )),
         })
     }
 
     /// Returns every process that is running now, ordered by identifier.
     #[napi]
-    pub fn scan(&mut self) -> Vec<ProcessInfo> {
-        self.inner.scan().into_iter().map(Into::into).collect()
+    pub fn scan(&self) -> Vec<ProcessInfo> {
+        let processes = locked(&self.inner).scan();
+        processes.into_iter().map(Into::into).collect()
+    }
+
+    /// Like `scan()`, on another thread.
+    #[napi(ts_return_type = "Promise<ProcessInfo[]>")]
+    pub fn scan_async(&self) -> AsyncTask<ProcessesTask> {
+        AsyncTask::new(ProcessesTask {
+            scanner: Some(Arc::clone(&self.inner)),
+        })
     }
 }
 
@@ -105,16 +152,44 @@ pub struct RemoteTool {
 ///
 /// A program that is found is running, and no more than that: many of them always run once they are
 /// installed, also when nobody is connected. One that was given another name is missed.
+///
+/// It lists the processes, which takes some milliseconds of the thread that calls it.
+/// `remoteToolsAsync()` does it on another one.
 #[napi(namespace = "system")]
 pub fn remote_tools() -> Result<Vec<RemoteTool>> {
     let tools = deskwing::system::remote_tools().map_err(to_js_error)?;
-    Ok(tools
-        .into_iter()
-        .map(|tool| RemoteTool {
+    Ok(tools.into_iter().map(Into::into).collect())
+}
+
+/// Like `remoteTools()`, on another thread.
+#[napi(namespace = "system", ts_return_type = "Promise<RemoteTool[]>")]
+pub fn remote_tools_async() -> AsyncTask<RemoteToolsTask> {
+    AsyncTask::new(RemoteToolsTask)
+}
+
+impl From<deskwing::system::RemoteTool> for RemoteTool {
+    fn from(tool: deskwing::system::RemoteTool) -> Self {
+        Self {
             name: tool.name.to_owned(),
             pids: tool.pids,
-        })
-        .collect())
+        }
+    }
+}
+
+/// Looks for remote tools away from the JavaScript thread.
+pub struct RemoteToolsTask;
+
+impl Task for RemoteToolsTask {
+    type Output = Vec<deskwing::system::RemoteTool>;
+    type JsValue = Vec<RemoteTool>;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        deskwing::system::remote_tools().map_err(to_js_error)
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.into_iter().map(Into::into).collect())
+    }
 }
 
 /// Whether this session is shown on another computer, as with Remote Desktop. `null` when the
@@ -855,7 +930,7 @@ impl Task for RecorderTask {
 
     fn compute(&mut self) -> Result<Self::Output> {
         let frames = {
-            let mut recorder = self.recorder.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut recorder = locked(&self.recorder);
             match self.encoding.monitor_max_width {
                 Some(width) => recorder.next_change_fitting(width),
                 None => recorder.next_change(),
