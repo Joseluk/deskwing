@@ -150,8 +150,8 @@ thread.
 | Windows 7 | ❌ ⁴ | ❌ | ✅ ⁴ | ➖ | ✅ |
 | Windows on arm64 | ✅ | ❌ | ➖ | ➖ | ➖ |
 | macOS 11 and later | ✅ | ✅ | ✅ | ✅ | ✅ |
-| macOS 10.14 and 10.15 | ➖ ⁵ | ✅ | ✅ | ➖ | ✅ |
-| macOS 10.13 | ➖ ⁵ | ❌ | ❌ | ➖ | ✅ |
+| macOS 10.14 and 10.15 | ✅ ⁵ | ✅ | ✅ | ➖ | ✅ |
+| macOS 10.13 | ✅ ⁵ | ❌ | ❌ | ➖ | ✅ |
 | Ubuntu 24.04 (X11) | ✅ | ✅ | ✅ ¹ | ✅ ¹ | ✅ |
 | Ubuntu 22.04, Debian 12 (X11) | ✅ | ❌ ² | ✅ ¹ | ✅ ¹ | ✅ |
 | Red Hat Enterprise Linux 8 (X11) | ✅ | ❌ ² | ✅ ¹ | ✅ ¹ | ✅ |
